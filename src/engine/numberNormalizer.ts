@@ -53,6 +53,7 @@ const CORRECTION_CUES: ReadonlySet<string> = new Set([
   // English
   'sorry',
   'no',
+  'wait',
 ]);
 
 const REGIONAL_DIGIT_ZERO_CODES: readonly number[] = [

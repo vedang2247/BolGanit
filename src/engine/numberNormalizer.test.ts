@@ -232,5 +232,30 @@ describe('extractNumbers', () => {
       selfCorrected: false,
     });
   });
+
+  it('parses hyphenated/spaced English numbers and "no"/"wait"/"sorry" cues cleanly', () => {
+    expect(
+      extractNumbers(
+        'thirty-five, thirty five, twenty five, forty three, fifty three',
+        'en',
+      ).numbers,
+    ).toEqual([35, 35, 25, 43, 53]);
+
+    expect(extractNumbers('forty wait thirty five', 'en')).toEqual({
+      numbers: [40, 35],
+      finalNumber: 35,
+      selfCorrected: true,
+    });
+    expect(extractNumbers('forty no thirty five', 'en')).toEqual({
+      numbers: [40, 35],
+      finalNumber: 35,
+      selfCorrected: true,
+    });
+    expect(extractNumbers('43 sorry 53', 'en')).toEqual({
+      numbers: [43, 53],
+      finalNumber: 53,
+      selfCorrected: true,
+    });
+  });
 });
 

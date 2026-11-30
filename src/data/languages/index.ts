@@ -88,8 +88,8 @@ export const LANGUAGES: Record<Language, LanguageConfig> = {
         roman: 'How many tens are in 53?',
       },
       followUp: {
-        native: 'How did you do this? Can you tell me?',
-        roman: 'How did you do this? Can you tell me?',
+        native: 'Okay, how did you do this? Can you tell me?',
+        roman: 'Okay, how did you do this? Can you tell me?',
       },
       retry: {
         native: 'Can you say that one more time?',

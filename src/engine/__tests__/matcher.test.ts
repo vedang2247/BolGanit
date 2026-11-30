@@ -267,25 +267,48 @@ describe('7-language Q1/Q2/Q3 bug matching', () => {
     );
   });
 
-  it('matches Q1/Q2/Q3 tags accurately in English', () => {
+  it('matches Q1/Q2/Q3 tags and self-correction accurately in English', () => {
     expect(
       matchMisconception(
         'Q1',
-        '35',
+        'thirty five',
         'four minus one is three, seven minus two is five',
         'en',
       ).tag,
     ).toBe('subtracted smaller from bigger');
-    expect(matchMisconception('Q1', '25', '', 'en').tag).toBe('Expected');
-
-    expect(matchMisconception('Q2', '43', '', 'en').tag).toBe(
-      'forgot to carry',
+    expect(matchMisconception('Q1', 'twenty five', '', 'en').tag).toBe(
+      'Expected',
     );
-    expect(matchMisconception('Q2', '53', '', 'en').tag).toBe('Expected');
 
-    expect(matchMisconception('Q3', '3', '', 'en').tag).toBe(
+    expect(
+      matchMisconception(
+        'Q2',
+        'forty three',
+        'eight plus five is thirteen, write three, three plus one is four',
+        'en',
+      ).tag,
+    ).toBe('forgot to carry');
+    expect(matchMisconception('Q2', 'fifty three', '', 'en').tag).toBe(
+      'Expected',
+    );
+
+    expect(matchMisconception('Q3', 'three', '', 'en').tag).toBe(
       'read ones digit',
     );
-    expect(matchMisconception('Q3', '5', '', 'en').tag).toBe('Expected');
+    expect(matchMisconception('Q3', 'five', '', 'en').tag).toBe('Expected');
+
+    const selfCorrected = extractNumbers('forty no thirty five', 'en');
+    expect(selfCorrected).toEqual({
+      numbers: [40, 35],
+      finalNumber: 35,
+      selfCorrected: true,
+    });
+    expect(
+      checkInitialAnswer('Q1', 'forty no thirty five', 'en'),
+    ).toMatchObject({
+      isExpected: false,
+      finalNumber: 35,
+      selfCorrected: true,
+    });
   });
 });
