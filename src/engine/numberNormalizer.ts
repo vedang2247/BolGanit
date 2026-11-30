@@ -29,6 +29,16 @@ function convertDevanagariDigits(text: string): string {
   );
 }
 
+function isAllowedTranscriptChar(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  const isLowerAscii = code >= 0x61 && code <= 0x7a;
+  const isDigit = code >= 0x30 && code <= 0x39;
+  const isDevanagariWordChar =
+    (code >= 0x0900 && code <= 0x0963) || (code >= 0x0971 && code <= 0x097f);
+  const isSpace = ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
+  return isLowerAscii || isDigit || isDevanagariWordChar || isSpace;
+}
+
 /** Normalize Unicode, lowercase, and strip punctuation while preserving Devanagari letters/marks. */
 function tokenizeTranscript(rawText: string): string[] {
   const asciiDigits = convertDevanagariDigits(rawText.normalize('NFC'))
@@ -36,11 +46,10 @@ function tokenizeTranscript(rawText: string): string[] {
     .replace(/[\u200C\u200D]/g, '')
     .toLowerCase();
 
-  // Keep ASCII alphanumerics, Devanagari block excluding danda/double-danda/abbreviation sign, and whitespace.
-  const cleaned = asciiDigits.replace(
-    /[^a-z0-9\u0900-\u0963\u0971-\u097F\s]/g,
-    ' ',
-  );
+  let cleaned = '';
+  for (const ch of asciiDigits) {
+    cleaned += isAllowedTranscriptChar(ch) ? ch : ' ';
+  }
 
   return cleaned.trim().split(/\s+/).filter(Boolean);
 }
