@@ -109,7 +109,7 @@ describe('ttsWrapper', () => {
     expect(speakMock).toHaveBeenCalledTimes(1);
 
     const utt = spokenUtterances[0];
-    expect(utt?.text).toBe(QUESTION_BY_ID.Q1.prompts.mr.devanagari);
+    expect(utt?.text).toBe(QUESTION_BY_ID.Q1.prompts.mr.native);
     expect(utt?.rate).toBe(0.92);
     expect(utt?.voice?.name).toBe('Google मराठी');
     expect(utt?.lang).toBe('mr-IN');
@@ -145,7 +145,7 @@ describe('ttsWrapper', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     const utt = spokenUtterances[0];
-    expect(utt?.text).toBe(QUESTION_BY_ID.Q1.prompts.mr.devanagari);
+    expect(utt?.text).toBe(QUESTION_BY_ID.Q1.prompts.mr.native);
     expect(utt?.voice?.name).toBe('Google हिन्दी');
     expect(utt?.lang).toBe('hi-IN');
 
@@ -209,6 +209,121 @@ describe('ttsWrapper', () => {
     expect(speakMock).toHaveBeenCalledTimes(1);
     spokenUtterances[0]?.onend?.({});
     await expect(p2).resolves.toBeUndefined();
+  });
+
+  it('speaks new registry languages dynamically and falls back cleanly for Odia without bundled MP3s', async () => {
+    const mockAudioCtor = vi.fn();
+    mockVoices = [
+      makeVoice('Rishi', 'en-IN'),
+      makeVoice('Google தமிழ்', 'ta-IN'),
+    ];
+    vi.stubGlobal('window', {
+      Audio: mockAudioCtor,
+      speechSynthesis: {
+        getVoices: () => mockVoices,
+        cancel: cancelMock,
+        speak: speakMock,
+        addEventListener: vi.fn(),
+      },
+    });
+
+    const { checkVoiceSupport, hasBundledVoiceAudio, speakPrompt } =
+      await import('../ttsWrapper');
+
+    expect(hasBundledVoiceAudio('mr')).toBe(true);
+    expect(hasBundledVoiceAudio('ta')).toBe(false);
+    expect(hasBundledVoiceAudio('or')).toBe(false);
+
+    expect(checkVoiceSupport('ta')).toEqual({
+      hasNativeVoice: true,
+      selectedVoiceName: 'Google தமிழ்',
+    });
+    expect(checkVoiceSupport('or')).toEqual({
+      hasNativeVoice: false,
+      selectedVoiceName: 'Rishi',
+    });
+
+    const taPromise = speakPrompt('Q1', 'ta');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockAudioCtor).not.toHaveBeenCalled();
+    expect(spokenUtterances[0]?.text).toBe(QUESTION_BY_ID.Q1.prompts.ta.native);
+    expect(spokenUtterances[0]?.lang).toBe('ta-IN');
+    spokenUtterances[0]?.onend?.({});
+    await expect(taPromise).resolves.toBeUndefined();
+
+    const orPromise = speakPrompt('followUp', 'or');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockAudioCtor).not.toHaveBeenCalled();
+    expect(spokenUtterances[1]?.text).toBe(PROMPTS.or.followUp.roman);
+    expect(spokenUtterances[1]?.lang).toBe('en-IN');
+    spokenUtterances[1]?.onend?.({});
+    await expect(orPromise).resolves.toBeUndefined();
+  });
+
+  it('keeps Hindi and Marathi configs strictly distinct and prioritizes en-IN then en-* for English', async () => {
+    const { getLanguageConfig } = await import('../../data/languages');
+    const hiConfig = getLanguageConfig('hi');
+    const mrConfig = getLanguageConfig('mr');
+
+    expect(hiConfig.bcp47).toBe('hi-IN');
+    expect(mrConfig.bcp47).toBe('mr-IN');
+    expect(hiConfig.prompts.Q1.native).not.toBe(mrConfig.prompts.Q1.native);
+    expect(hiConfig.prompts.followUp.native).not.toBe(
+      mrConfig.prompts.followUp.native,
+    );
+    expect(hiConfig.prompts.finish.native).not.toBe(
+      mrConfig.prompts.finish.native,
+    );
+
+    const mockAudioCtor = vi.fn();
+    mockVoices = [
+      makeVoice('Microsoft David', 'en-US'),
+      makeVoice('Rishi', 'en-IN'),
+    ];
+    vi.stubGlobal('window', {
+      Audio: mockAudioCtor,
+      speechSynthesis: {
+        getVoices: () => mockVoices,
+        cancel: cancelMock,
+        speak: speakMock,
+        addEventListener: vi.fn(),
+      },
+    });
+
+    const { checkVoiceSupport, hasBundledVoiceAudio, speakPrompt } =
+      await import('../ttsWrapper');
+
+    expect(hasBundledVoiceAudio('en')).toBe(false);
+    expect(checkVoiceSupport('en')).toEqual({
+      hasNativeVoice: true,
+      selectedVoiceName: 'Rishi',
+    });
+
+    const enInPromise = speakPrompt('Q1', 'en');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockAudioCtor).not.toHaveBeenCalled();
+    expect(spokenUtterances[0]?.text).toBe('What is 42 minus 17?');
+    expect(spokenUtterances[0]?.voice?.name).toBe('Rishi');
+    expect(spokenUtterances[0]?.lang).toBe('en-IN');
+    spokenUtterances[0]?.onend?.({});
+    await expect(enInPromise).resolves.toBeUndefined();
+
+    // When en-IN is absent, fall back to any en-* voice with hasNativeVoice: true
+    mockVoices = [makeVoice('Google UK English Female', 'en-GB')];
+    voicesChangedHandler?.();
+    expect(checkVoiceSupport('en')).toEqual({
+      hasNativeVoice: true,
+      selectedVoiceName: 'Google UK English Female',
+    });
+
+    const enGbPromise = speakPrompt('finish', 'en');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(spokenUtterances[1]?.text).toBe(
+      'Well done! Now please hand the phone to your teacher.',
+    );
+    expect(spokenUtterances[1]?.lang).toBe('en-GB');
+    spokenUtterances[1]?.onend?.({});
+    await expect(enGbPromise).resolves.toBeUndefined();
   });
 
   it('resolves via safety timeout if Chrome never fires onend or onerror', async () => {

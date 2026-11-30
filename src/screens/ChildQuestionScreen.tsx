@@ -12,7 +12,8 @@ import {
   AudioCaptureController,
   type AudioCaptureResult,
 } from '../audio/audioCapture';
-import { PROMPTS, QUESTIONS } from '../data/questions';
+import { getLanguageConfig } from '../data/languages';
+import { QUESTIONS } from '../data/questions';
 import {
   createRecognizerSession,
   isSpeechRecognitionSupported,
@@ -33,7 +34,7 @@ import type { ChildQuestionRecord, Language } from '../types/models';
 export interface ChildQuestionScreenProps {
   rollNumber: string;
   language: Language;
-  onUnlockTeacher: () => void;
+  onUnlockTeacher: (completedRollNumber?: string) => void;
   onRecordSaved?: () => void;
 }
 
@@ -107,7 +108,9 @@ export function ChildQuestionScreen({
     }
   };
 
-  const teardownActiveListening = async () => {
+  const teardownActiveListening = async (): Promise<
+    AudioCaptureResult | undefined
+  > => {
     listenTokenRef.current += 1;
     clearCountdownTimer();
     pendingFinalResolverRef.current = null;
@@ -119,8 +122,9 @@ export function ChildQuestionScreen({
     const capture = captureRef.current;
     captureRef.current = null;
     if (capture) {
-      await capture.stop();
+      return capture.stop();
     }
+    return undefined;
   };
 
   // Unmount cleanup
@@ -190,6 +194,7 @@ export function ChildQuestionScreen({
       observations: state.observations,
       retryCount: state.retryCount,
       durationMs: state.durationMs,
+      deliveryMetrics: state.deliveryMetrics,
       timestamp: Date.now(),
     };
 
@@ -219,6 +224,7 @@ export function ChildQuestionScreen({
     state.observations,
     state.retryCount,
     state.durationMs,
+    state.deliveryMetrics,
   ]);
 
   const dispatchAnswer = (
@@ -229,11 +235,13 @@ export function ChildQuestionScreen({
   ) => {
     const payload = {
       transcript,
+      lang: language,
       isLowConfidence,
       audioBlob: captureResult ? captureResult.audioBlob : null,
       audioQuality: captureResult ? captureResult.audioQuality : 'unavailable',
       onsetLatencyMs: captureResult ? captureResult.onsetLatencyMs : null,
       midPauseCount: captureResult ? captureResult.midPauseCount : 0,
+      ambientNoiseDb: captureResult ? captureResult.ambientNoiseDb : null,
       durationMs: captureResult ? captureResult.durationMs : 0,
     };
 
@@ -419,8 +427,11 @@ export function ChildQuestionScreen({
         if (token !== listenTokenRef.current) {
           return;
         }
-        void teardownActiveListening().then(() => {
-          dispatch({ type: 'TOO_NOISY' });
+        void teardownActiveListening().then((captureResult) => {
+          dispatch({
+            type: 'TOO_NOISY',
+            ambientNoiseDb: captureResult?.ambientNoiseDb ?? null,
+          });
         });
       },
       onAutoStop: () => {
@@ -501,7 +512,9 @@ export function ChildQuestionScreen({
   const handleLockClick = () => {
     stopSpeaking();
     void teardownActiveListening();
-    onUnlockTeacher();
+    onUnlockTeacher(
+      state.phase === 'FINISHED_WAIT_PIN' ? rollNumber : undefined,
+    );
   };
 
   const handleTryAgainAfterNoise = () => {
@@ -530,7 +543,7 @@ export function ChildQuestionScreen({
               Hand the phone back to your teacher
             </h1>
             <p className="text-base font-medium text-slate-600">
-              {PROMPTS[language].finish.devanagari}
+              {getLanguageConfig(language).prompts.finish.native}
             </p>
           </div>
 
@@ -561,9 +574,13 @@ export function ChildQuestionScreen({
     state.phase === 'READY_FOLLOW_UP' ||
     isListening;
 
-  const activePromptText = isFollowUpStage
-    ? PROMPTS[language].followUp.devanagari
-    : currentQuestion.prompts[language].devanagari;
+  const langPrompts = getLanguageConfig(language).prompts;
+  const activePromptText =
+    state.phase === 'SPEAK_RETRY'
+      ? langPrompts.retry.native
+      : isFollowUpStage
+        ? langPrompts.followUp.native
+        : langPrompts[currentQuestion.id].native;
 
   const statusLabel =
     state.phase === 'SPEAK_QUESTION'
@@ -757,8 +774,8 @@ export function ChildQuestionScreen({
                   onChange={(e) => setTypedText(e.target.value)}
                   placeholder={
                     isFollowUpStage
-                      ? 'e.g. chaar madhun ek gele…'
-                      : 'e.g. 25 or panchvis'
+                      ? 'Type reasoning in child’s words…'
+                      : 'e.g. 25, 35, or spoken number'
                   }
                   className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-stone-50 px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
                 />

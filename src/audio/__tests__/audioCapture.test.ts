@@ -195,6 +195,8 @@ describe('AudioCaptureController', () => {
     expect(result.onsetLatencyMs).toBe(1050);
     expect(result.midPauseCount).toBe(1);
     expect(result.audioQuality).toBe('ok');
+    expect(result.ambientNoiseDb).not.toBeNull();
+    expect(result.ambientNoiseDb!).toBeCloseTo(-46, 0);
     expect(result.audioBlob).not.toBeNull();
     expect(result.audioBlob?.type).toBe('audio/webm');
     expect(trackStopSpy).toHaveBeenCalledTimes(1);

@@ -1,3 +1,4 @@
+import { getLanguageConfig } from '../data/languages';
 import type { Language } from '../types/models';
 
 export type RecognizerErrorType =
@@ -99,9 +100,9 @@ function mapRecognitionError(errorCode: string): RecognizerErrorType {
 }
 
 /**
- * Creates a single-utterance Web Speech recognition session configured for Marathi (`mr-IN`)
- * or Hindi (`hi-IN`), handling Android confidence quirks (`confidence === 0` is valid)
- * and mapping browser errors into actionable recovery categories.
+ * Creates a single-utterance Web Speech recognition session configured dynamically
+ * from the language registry's `bcp47` locale, handling Android confidence quirks
+ * (`confidence === 0` is valid) and falling back cleanly when a locale or mic fails.
  */
 export function createRecognizerSession(
   options: CreateRecognizerOptions,
@@ -162,15 +163,14 @@ export function createRecognizerSession(
     let instance: SpeechRecognitionInstance;
     try {
       instance = new RecognitionCtor();
+      instance.lang = getLanguageConfig(lang).bcp47;
+      instance.continuous = false;
+      instance.interimResults = true;
+      instance.maxAlternatives = 1;
     } catch {
       emitError('FALLBACK_TO_TYPE', 'init-failed');
       return;
     }
-
-    instance.lang = lang === 'mr' ? 'mr-IN' : 'hi-IN';
-    instance.continuous = false;
-    instance.interimResults = true;
-    instance.maxAlternatives = 1;
 
     instance.onresult = (event: SpeechRecognitionEventLike) => {
       const parts: string[] = [];
@@ -244,8 +244,13 @@ export function createRecognizerSession(
       isActive = false;
       const errName =
         err instanceof Error ? err.name.toLowerCase() : 'start-failed';
+      const isFallbackError =
+        errName.includes('notallowed') ||
+        errName.includes('notsupported') ||
+        errName.includes('language') ||
+        errName.includes('syntax');
       emitError(
-        errName.includes('notallowed') ? 'FALLBACK_TO_TYPE' : 'AUDIO_CONFLICT',
+        isFallbackError ? 'FALLBACK_TO_TYPE' : 'AUDIO_CONFLICT',
         errName,
       );
     }

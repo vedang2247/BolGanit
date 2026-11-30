@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChildQuestionScreen } from './screens/ChildQuestionScreen';
 import { SetupScreen } from './screens/SetupScreen';
-import { TeacherClassMapScreen } from './screens/TeacherClassMapScreen';
+import {
+  TeacherClassMapScreen,
+  type TeacherDashboardTab,
+} from './screens/TeacherClassMapScreen';
 import { TeacherPinModal } from './screens/TeacherPinModal';
 import {
   deleteAllRecords,
@@ -15,7 +18,7 @@ type AppScreen = 'setup' | 'child' | 'teacher';
 
 /**
  * Root application component coordinating Setup, Child Interview,
- * PIN verification, Teacher Class Misconception Map, and IndexedDB demo sync.
+ * PIN verification, Teacher Dashboard, and IndexedDB demo sync.
  */
 export function App() {
   const [screen, setScreen] = useState<AppScreen>('setup');
@@ -25,6 +28,14 @@ export function App() {
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [isDemoLoading, setIsDemoLoading] = useState(false);
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
+  const [pendingTargetRoll, setPendingTargetRoll] = useState<string | null>(
+    null,
+  );
+  const [dashboardInitialTab, setDashboardInitialTab] =
+    useState<TeacherDashboardTab>('overview');
+  const [dashboardInitialRoll, setDashboardInitialRoll] = useState<
+    string | null
+  >(null);
 
   const refreshRecords = useCallback(async () => {
     const loaded = await getAllRecords();
@@ -77,13 +88,19 @@ export function App() {
     setScreen('child');
   }, [rollNumber]);
 
-  const handlePinSuccess = useCallback(() => {
+  const handlePinSuccess = useCallback(async () => {
+    await refreshRecords();
+    setDashboardInitialTab(pendingTargetRoll ? 'reports' : 'overview');
+    setDashboardInitialRoll(pendingTargetRoll);
+    setPendingTargetRoll(null);
     setIsPinModalOpen(false);
-    void refreshRecords();
     setScreen('teacher');
-  }, [refreshRecords]);
+  }, [pendingTargetRoll, refreshRecords]);
 
   const handleBackToSetup = useCallback(() => {
+    setPendingTargetRoll(null);
+    setDashboardInitialTab('overview');
+    setDashboardInitialRoll(null);
     void refreshRecords();
     setScreen('setup');
   }, [refreshRecords]);
@@ -100,7 +117,10 @@ export function App() {
           isDemoLoading={isDemoLoading}
           onToggleDemo={handleToggleDemo}
           onStartCheck={handleStartCheck}
-          onOpenTeacherMap={() => setIsPinModalOpen(true)}
+          onOpenTeacherMap={() => {
+            setPendingTargetRoll(null);
+            setIsPinModalOpen(true);
+          }}
           onDeleteAll={handleDeleteAll}
           recordCount={records.length}
         />
@@ -108,9 +128,13 @@ export function App() {
 
       {screen === 'child' && (
         <ChildQuestionScreen
+          key={`${rollNumber.trim()}-${language}`}
           rollNumber={rollNumber.trim()}
           language={language}
-          onUnlockTeacher={() => setIsPinModalOpen(true)}
+          onUnlockTeacher={(completedRoll) => {
+            setPendingTargetRoll(completedRoll ?? null);
+            setIsPinModalOpen(true);
+          }}
           onRecordSaved={() => {
             void refreshRecords();
           }}
@@ -120,6 +144,8 @@ export function App() {
       {screen === 'teacher' && (
         <TeacherClassMapScreen
           records={records}
+          initialTab={dashboardInitialTab}
+          initialSelectedRoll={dashboardInitialRoll}
           onBackToSetup={handleBackToSetup}
           onDeleteAll={handleDeleteAll}
         />
@@ -127,8 +153,11 @@ export function App() {
 
       {isPinModalOpen && (
         <TeacherPinModal
-          onSuccess={handlePinSuccess}
-          onCancel={() => setIsPinModalOpen(false)}
+          onSuccess={() => void handlePinSuccess()}
+          onCancel={() => {
+            setPendingTargetRoll(null);
+            setIsPinModalOpen(false);
+          }}
         />
       )}
     </>

@@ -1,4 +1,9 @@
-import type { AudioQuality, ObservationPill } from '../types/models';
+import type {
+  AudioQuality,
+  DeliverySummary,
+  ObservationPill,
+  SpeechDeliveryMetrics,
+} from '../types/models';
 
 const MIN_DBFS = -100;
 const CLIPPING_THRESHOLD = 0.99;
@@ -15,6 +20,8 @@ export interface NeutralObservationParams {
   retryCount: number;
   audioQuality: AudioQuality;
 }
+
+export type DeliverySummaryParams = NeutralObservationParams;
 
 /**
  * Computes RMS level in dBFS (clamped at -100) and fraction of clipped samples (`|sample| >= 0.99`).
@@ -61,8 +68,43 @@ export function classifyAudioQuality(
 }
 
 /**
+ * Computes a deterministic, strictly observable speech delivery summary
+ * from acoustic quality, hesitation latency, pauses, retries, and self-corrections.
+ */
+export function computeDeliverySummary(
+  metrics: DeliverySummaryParams,
+): DeliverySummary {
+  if (metrics.audioQuality === 'noisy' || metrics.audioQuality === 'clipped') {
+    return 'Noisy or unclear audio';
+  }
+
+  if (
+    (metrics.onsetLatencyMs !== null && metrics.onsetLatencyMs > 4000) ||
+    metrics.midPauseCount >= 2 ||
+    metrics.retryCount >= 1 ||
+    metrics.selfCorrected
+  ) {
+    return 'Hesitant / needed extra time';
+  }
+
+  return 'Steady delivery';
+}
+
+/**
+ * Builds a complete `SpeechDeliveryMetrics` record with computed `deliverySummary`.
+ */
+export function buildSpeechDeliveryMetrics(
+  metrics: Omit<SpeechDeliveryMetrics, 'deliverySummary'>,
+): SpeechDeliveryMetrics {
+  return {
+    ...metrics,
+    deliverySummary: computeDeliverySummary(metrics),
+  };
+}
+
+/**
  * Produces strictly neutral, observable speech/audio pills for the teacher view.
- * Never produces emotion, confidence scores, or diagnostic labels.
+ * Never produces emotion, confidence scores, or factual-beyond-observation labels.
  */
 export function buildNeutralObservations(
   params: NeutralObservationParams,

@@ -1,4 +1,7 @@
-import { buildNeutralObservations } from '../audio/featureExtractor';
+import {
+  buildNeutralObservations,
+  buildSpeechDeliveryMetrics,
+} from '../audio/featureExtractor';
 import { QUESTIONS } from '../data/questions';
 import {
   checkInitialAnswer,
@@ -6,8 +9,10 @@ import {
 } from '../engine/misconceptionMatcher';
 import type {
   AudioQuality,
+  Language,
   MatchedTag,
   ObservationPill,
+  SpeechDeliveryMetrics,
 } from '../types/models';
 
 export type FlowPhase =
@@ -37,18 +42,24 @@ export interface FlowState {
   audioQuality: AudioQuality;
   observations: ObservationPill[];
   selfCorrected: boolean;
+  onsetLatencyMs: number | null;
+  midPauseCount: number;
+  ambientNoiseDb: number | null;
   durationMs: number;
+  deliveryMetrics: SpeechDeliveryMetrics;
   tooNoisyBanner: boolean;
   showTypedFallback: boolean;
 }
 
 export interface AnswerSubmissionPayload {
   transcript: string;
+  lang?: Language;
   isLowConfidence?: boolean;
   audioBlob?: Blob | null;
   audioQuality?: AudioQuality;
   onsetLatencyMs?: number | null;
   midPauseCount?: number;
+  ambientNoiseDb?: number | null;
   durationMs?: number;
 }
 
@@ -57,7 +68,7 @@ export type FlowAction =
   | { type: 'REPLAY_QUESTION' }
   | { type: 'START_LISTENING' }
   | { type: 'INTERIM_TRANSCRIPT'; transcript: string }
-  | { type: 'TOO_NOISY' }
+  | { type: 'TOO_NOISY'; ambientNoiseDb?: number | null }
   | { type: 'SHOW_TYPED_FALLBACK' }
   | { type: 'INITIAL_ANSWER_RECEIVED'; payload: AnswerSubmissionPayload }
   | { type: 'RETRY_SPOKEN' }
@@ -91,7 +102,19 @@ function createPerQuestionReset(questionIndex: QuestionIndex): FlowState {
     audioQuality: 'ok',
     observations: [],
     selfCorrected: false,
+    onsetLatencyMs: null,
+    midPauseCount: 0,
+    ambientNoiseDb: null,
     durationMs: 0,
+    deliveryMetrics: buildSpeechDeliveryMetrics({
+      onsetLatencyMs: null,
+      speakingDurationMs: 0,
+      midPauseCount: 0,
+      selfCorrected: false,
+      retryCount: 0,
+      ambientNoiseDb: null,
+      audioQuality: 'ok',
+    }),
     tooNoisyBanner: false,
     showTypedFallback: false,
   };
@@ -121,6 +144,19 @@ function combineAudioQuality(
   return incoming;
 }
 
+function combineNullableMax(
+  current: number | null,
+  incoming?: number | null,
+): number | null {
+  if (incoming === undefined || incoming === null) {
+    return current;
+  }
+  if (current === null) {
+    return incoming;
+  }
+  return Math.max(current, incoming);
+}
+
 function mergeObservations(
   existing: readonly ObservationPill[],
   incoming: readonly ObservationPill[],
@@ -129,13 +165,29 @@ function mergeObservations(
   return CANONICAL_OBSERVATION_ORDER.filter((pill) => combined.has(pill));
 }
 
-function collectObservations(
+function accumulateTurnMetrics(
   state: FlowState,
   payload: AnswerSubmissionPayload,
   nextQuality: AudioQuality,
   nextSelfCorrected: boolean,
   nextRetryCount: number,
-): ObservationPill[] {
+  nextDuration: number,
+): {
+  onsetLatencyMs: number | null;
+  midPauseCount: number;
+  ambientNoiseDb: number | null;
+  observations: ObservationPill[];
+  deliveryMetrics: SpeechDeliveryMetrics;
+} {
+  const onsetLatencyMs = combineNullableMax(
+    state.onsetLatencyMs,
+    payload.onsetLatencyMs,
+  );
+  const midPauseCount = state.midPauseCount + (payload.midPauseCount ?? 0);
+  const ambientNoiseDb = combineNullableMax(
+    state.ambientNoiseDb,
+    payload.ambientNoiseDb,
+  );
   const generated = buildNeutralObservations({
     onsetLatencyMs: payload.onsetLatencyMs ?? null,
     midPauseCount: payload.midPauseCount ?? 0,
@@ -143,7 +195,24 @@ function collectObservations(
     retryCount: nextRetryCount,
     audioQuality: nextQuality,
   });
-  return mergeObservations(state.observations, generated);
+  const observations = mergeObservations(state.observations, generated);
+  const deliveryMetrics = buildSpeechDeliveryMetrics({
+    onsetLatencyMs,
+    speakingDurationMs: nextDuration,
+    midPauseCount,
+    selfCorrected: nextSelfCorrected,
+    retryCount: nextRetryCount,
+    ambientNoiseDb,
+    audioQuality: nextQuality,
+  });
+
+  return {
+    onsetLatencyMs,
+    midPauseCount,
+    ambientNoiseDb,
+    observations,
+    deliveryMetrics,
+  };
 }
 
 /**
@@ -205,32 +274,45 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
         interimTranscript: action.transcript,
       };
 
-    case 'TOO_NOISY':
-      if (state.phase === 'LISTENING_INITIAL') {
-        return {
-          ...state,
-          phase: 'READY_INITIAL',
-          tooNoisyBanner: true,
-          audioQuality: 'noisy',
-          interimTranscript: '',
-          observations: mergeObservations(state.observations, [
-            'Noisy room — verify audio',
-          ]),
-        };
+    case 'TOO_NOISY': {
+      if (
+        state.phase !== 'LISTENING_INITIAL' &&
+        state.phase !== 'LISTENING_FOLLOW_UP'
+      ) {
+        return state;
       }
-      if (state.phase === 'LISTENING_FOLLOW_UP') {
-        return {
-          ...state,
-          phase: 'READY_FOLLOW_UP',
-          tooNoisyBanner: true,
+
+      const nextPhase =
+        state.phase === 'LISTENING_INITIAL'
+          ? 'READY_INITIAL'
+          : 'READY_FOLLOW_UP';
+      const nextAmbient = combineNullableMax(
+        state.ambientNoiseDb,
+        action.ambientNoiseDb,
+      );
+      const nextObservations = mergeObservations(state.observations, [
+        'Noisy room — verify audio',
+      ]);
+
+      return {
+        ...state,
+        phase: nextPhase,
+        tooNoisyBanner: true,
+        audioQuality: 'noisy',
+        ambientNoiseDb: nextAmbient,
+        interimTranscript: '',
+        observations: nextObservations,
+        deliveryMetrics: buildSpeechDeliveryMetrics({
+          onsetLatencyMs: state.onsetLatencyMs,
+          speakingDurationMs: state.durationMs,
+          midPauseCount: state.midPauseCount,
+          selfCorrected: state.selfCorrected,
+          retryCount: state.retryCount,
+          ambientNoiseDb: nextAmbient,
           audioQuality: 'noisy',
-          interimTranscript: '',
-          observations: mergeObservations(state.observations, [
-            'Noisy room — verify audio',
-          ]),
-        };
-      }
-      return state;
+        }),
+      };
+    }
 
     case 'SHOW_TYPED_FALLBACK': {
       const nextPhase =
@@ -259,7 +341,7 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
       const { payload } = action;
       const trimmed = payload.transcript.trim();
       const questionId = QUESTIONS[state.questionIndex].id;
-      const initialCheck = checkInitialAnswer(questionId, trimmed);
+      const initialCheck = checkInitialAnswer(questionId, trimmed, payload.lang);
       const nextQuality = combineAudioQuality(
         state.audioQuality,
         payload.audioQuality,
@@ -280,6 +362,14 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
       if (needsRetryOrUnclear) {
         if (state.retryCount < MAX_RETRIES) {
           const nextRetryCount = state.retryCount + 1;
+          const metricsState = accumulateTurnMetrics(
+            state,
+            payload,
+            nextQuality,
+            nextSelfCorrected,
+            nextRetryCount,
+            nextDuration,
+          );
           return {
             ...state,
             phase: 'SPEAK_RETRY',
@@ -290,16 +380,18 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
             audioQuality: nextQuality,
             selfCorrected: nextSelfCorrected,
             durationMs: nextDuration,
-            observations: collectObservations(
-              state,
-              payload,
-              nextQuality,
-              nextSelfCorrected,
-              nextRetryCount,
-            ),
+            ...metricsState,
           };
         }
 
+        const metricsState = accumulateTurnMetrics(
+          state,
+          payload,
+          nextQuality,
+          nextSelfCorrected,
+          state.retryCount,
+          nextDuration,
+        );
         return {
           ...state,
           phase: 'SAVING_AND_ADVANCING',
@@ -312,22 +404,17 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
           audioQuality: nextQuality,
           selfCorrected: nextSelfCorrected,
           durationMs: nextDuration,
-          observations: collectObservations(
-            state,
-            payload,
-            nextQuality,
-            nextSelfCorrected,
-            state.retryCount,
-          ),
+          ...metricsState,
         };
       }
 
-      const nextObservations = collectObservations(
+      const metricsState = accumulateTurnMetrics(
         state,
         payload,
         nextQuality,
         nextSelfCorrected,
         state.retryCount,
+        nextDuration,
       );
 
       if (initialCheck.isExpected) {
@@ -343,7 +430,7 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
           audioQuality: nextQuality,
           selfCorrected: nextSelfCorrected,
           durationMs: nextDuration,
-          observations: nextObservations,
+          ...metricsState,
         };
       }
 
@@ -356,7 +443,7 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
         audioQuality: nextQuality,
         selfCorrected: nextSelfCorrected,
         durationMs: nextDuration,
-        observations: nextObservations,
+        ...metricsState,
       };
     }
 
@@ -408,6 +495,14 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
 
       if (isEmptyOrLowConfidence && state.retryCount < MAX_RETRIES) {
         const nextRetryCount = state.retryCount + 1;
+        const metricsState = accumulateTurnMetrics(
+          state,
+          payload,
+          nextQuality,
+          state.selfCorrected,
+          nextRetryCount,
+          nextDuration,
+        );
         return {
           ...state,
           phase: 'SPEAK_RETRY',
@@ -417,13 +512,7 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
           followUpAudioBlob: nextFollowUpBlob,
           audioQuality: nextQuality,
           durationMs: nextDuration,
-          observations: collectObservations(
-            state,
-            payload,
-            nextQuality,
-            state.selfCorrected,
-            nextRetryCount,
-          ),
+          ...metricsState,
         };
       }
 
@@ -432,9 +521,18 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
         questionId,
         state.initialTranscript,
         trimmed,
+        payload.lang,
       );
       const nextSelfCorrected =
         state.selfCorrected || matchResult.selfCorrected;
+      const metricsState = accumulateTurnMetrics(
+        state,
+        payload,
+        nextQuality,
+        nextSelfCorrected,
+        state.retryCount,
+        nextDuration,
+      );
 
       return {
         ...state,
@@ -446,13 +544,7 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
         audioQuality: nextQuality,
         selfCorrected: nextSelfCorrected,
         durationMs: nextDuration,
-        observations: collectObservations(
-          state,
-          payload,
-          nextQuality,
-          nextSelfCorrected,
-          state.retryCount,
-        ),
+        ...metricsState,
       };
     }
 

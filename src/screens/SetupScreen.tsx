@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   CheckCircle2,
   Lock,
   Play,
@@ -6,7 +7,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { checkVoiceSupport } from '../speech/ttsWrapper';
+import { getLanguageConfig, LANGUAGE_LIST } from '../data/languages';
+import {
+  checkVoiceSupport,
+  hasBundledVoiceAudio,
+} from '../speech/ttsWrapper';
 import type { Language } from '../types/models';
 
 export interface SetupScreenProps {
@@ -24,8 +29,8 @@ export interface SetupScreenProps {
 }
 
 /**
- * Teacher-facing setup screen for selecting roll number, language, Demo Mode,
- * or opening the Teacher Map behind PIN protection.
+ * Teacher-facing setup screen for selecting roll number, language across 7 Indian
+ * regional languages, Demo Mode, or opening the Teacher Map behind PIN protection.
  */
 export function SetupScreen({
   language,
@@ -71,6 +76,9 @@ export function SetupScreen({
     return undefined;
   }, [language]);
 
+  const selectedLang = getLanguageConfig(language);
+  const hasBundledAudio = hasBundledVoiceAudio(language);
+  const showFallbackWarning = !hasNativeVoice && !hasBundledAudio;
   const trimmedRoll = rollNumber.trim();
   const canStart = trimmedRoll.length > 0;
 
@@ -102,15 +110,38 @@ export function SetupScreen({
             </p>
           </div>
 
-          <div className="mt-3 md:mt-0 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-            <span>
-              {hasNativeVoice
-                ? 'Natural Marathi & Hindi speech ready'
-                : 'Built-in Marathi & Hindi teacher voice audio ready'}
-            </span>
-          </div>
+          {!showFallbackWarning && (
+            <div className="mt-3 md:mt-0 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+              <CheckCircle2
+                className="h-3.5 w-3.5 text-emerald-600"
+                aria-hidden="true"
+              />
+              <span>
+                {hasNativeVoice
+                  ? `${selectedLang.label} speech voice ready`
+                  : `Built-in ${selectedLang.label} teacher voice audio ready`}
+              </span>
+            </div>
+          )}
         </header>
+
+        {showFallbackWarning && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950 shadow-sm"
+          >
+            <AlertTriangle
+              className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
+              aria-hidden="true"
+            />
+            <p className="leading-snug">
+              No {selectedLang.label} ({selectedLang.bcp47}) voice detected on
+              this device — using Roman en-IN speech fallback. If speech input is
+              unavailable, &ldquo;Type what the child said&rdquo; will open
+              automatically.
+            </p>
+          </div>
+        )}
 
         <div className="grid gap-5 md:grid-cols-12 md:items-start">
           <section className="md:col-span-7 rounded-3xl border border-stone-200 bg-white p-5 md:p-7 shadow-sm space-y-5">
@@ -136,33 +167,38 @@ export function SetupScreen({
 
             <div>
               <span className="block text-sm font-semibold text-slate-800">
-                Interview Language
+                Interview Language (8 languages)
               </span>
-              <div className="mt-2 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  aria-pressed={language === 'mr'}
-                  onClick={() => onLanguageChange('mr')}
-                  className={`min-h-[54px] rounded-full border-2 px-4 py-3 text-base font-bold transition-colors ${
-                    language === 'mr'
-                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                      : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
-                  }`}
-                >
-                  Marathi / मराठी
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={language === 'hi'}
-                  onClick={() => onLanguageChange('hi')}
-                  className={`min-h-[54px] rounded-full border-2 px-4 py-3 text-base font-bold transition-colors ${
-                    language === 'hi'
-                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                      : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
-                  }`}
-                >
-                  Hindi / हिंदी
-                </button>
+              <div
+                className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+                role="group"
+                aria-label="Select interview language"
+              >
+                {LANGUAGE_LIST.map((cfg) => {
+                  const selected = language === cfg.code;
+                  return (
+                    <button
+                      key={cfg.code}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => onLanguageChange(cfg.code)}
+                      className={`min-h-[52px] rounded-2xl border-2 px-3 py-2.5 text-center transition-colors flex flex-col items-center justify-center ${
+                        selected
+                          ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                          : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
+                      }`}
+                    >
+                      <span className="block text-xs font-bold leading-tight">
+                        {cfg.label}
+                      </span>
+                      {cfg.nativeLabel !== cfg.label && (
+                        <span className="block text-sm font-bold leading-tight mt-0.5">
+                          {cfg.nativeLabel}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -186,14 +222,14 @@ export function SetupScreen({
                   </div>
                   <div>
                     <p className="text-sm font-bold text-slate-900">
-                      Demo Mode (6 sample children)
+                      Demo Mode (7 sample children)
                     </p>
                     <p className="mt-0.5 text-xs text-slate-600">
                       {isDemoLoading
                         ? 'Updating sample records…'
                         : demoEnabled
-                          ? 'Preloaded Marathi & Hindi samples active in Teacher Map.'
-                          : 'Preload 18 Marathi & Hindi samples to explore without a mic.'}
+                          ? 'Preloaded 7-language samples active in Teacher Map.'
+                          : 'Preload 21 samples across all 7 languages without a mic.'}
                     </p>
                   </div>
                 </div>
@@ -202,7 +238,7 @@ export function SetupScreen({
                   type="button"
                   role="switch"
                   aria-checked={demoEnabled}
-                  aria-label="Demo Mode (6 sample children)"
+                  aria-label="Demo Mode (7 sample children)"
                   disabled={isDemoLoading}
                   onClick={() => void onToggleDemo(!demoEnabled)}
                   className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 ${
@@ -225,7 +261,10 @@ export function SetupScreen({
                   onClick={onOpenTeacherMap}
                   className="flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white px-3 py-3 text-xs sm:text-sm font-bold text-slate-800 shadow-sm transition-colors hover:bg-stone-50 active:bg-stone-100"
                 >
-                  <Lock className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+                  <Lock
+                    className="h-4 w-4 shrink-0 text-indigo-600"
+                    aria-hidden="true"
+                  />
                   Teacher Map (PIN)
                 </button>
 

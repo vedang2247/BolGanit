@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  buildSpeechDeliveryMetrics,
+  computeDeliverySummary,
+} from '../../audio/featureExtractor';
 import { createPlaceholderAudioBlob } from '../../audio/placeholderWav';
 import { matchMisconception } from '../../engine/misconceptionMatcher';
-import type { ChildQuestionRecord } from '../../types/models';
+import type { ChildQuestionRecord, Language } from '../../types/models';
 import {
   deleteAllRecords,
   deleteDemoRecords,
@@ -46,6 +50,15 @@ describe('db and demoSeed (in-memory fallback in test runtime)', () => {
       observations: [],
       retryCount: 0,
       durationMs: 3200,
+      deliveryMetrics: buildSpeechDeliveryMetrics({
+        onsetLatencyMs: 900,
+        speakingDurationMs: 3200,
+        midPauseCount: 0,
+        selfCorrected: false,
+        retryCount: 0,
+        ambientNoiseDb: -46,
+        audioQuality: 'ok',
+      }),
       timestamp: Date.now(),
     };
 
@@ -53,7 +66,7 @@ describe('db and demoSeed (in-memory fallback in test runtime)', () => {
     await seedDemoData();
 
     const combined = await getAllRecords();
-    expect(combined).toHaveLength(19);
+    expect(combined).toHaveLength(22);
 
     await deleteDemoRecords();
     const remaining = await getAllRecords();
@@ -64,18 +77,33 @@ describe('db and demoSeed (in-memory fallback in test runtime)', () => {
     expect(await getAllRecords()).toHaveLength(0);
   });
 
-  it('seeds 18 consistent demo records across 6 rolls, both languages, all tags, and playable WAV blobs', async () => {
+  it('seeds 21 consistent demo records across 7 rolls, all 7 languages, all tags, deliveryMetrics, and WAV blobs', async () => {
     const seeded = await seedDemoData();
-    expect(seeded).toHaveLength(18);
+    expect(seeded).toHaveLength(21);
 
-    const mrRolls = new Set(
-      seeded.filter((r) => r.language === 'mr').map((r) => r.rollNumber),
-    );
-    const hiRolls = new Set(
-      seeded.filter((r) => r.language === 'hi').map((r) => r.rollNumber),
-    );
-    expect([...mrRolls].sort()).toEqual(['1', '2', '3']);
-    expect([...hiRolls].sort()).toEqual(['4', '5', '6']);
+    const rollLanguageMap = new Map<string, Set<Language>>();
+    for (const record of seeded) {
+      const langs = rollLanguageMap.get(record.rollNumber) ?? new Set<Language>();
+      langs.add(record.language);
+      rollLanguageMap.set(record.rollNumber, langs);
+    }
+
+    expect([...rollLanguageMap.keys()].sort()).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+    ]);
+    expect([...rollLanguageMap.get('1')!]).toEqual(['mr']);
+    expect([...rollLanguageMap.get('2')!]).toEqual(['hi']);
+    expect([...rollLanguageMap.get('3')!]).toEqual(['ta']);
+    expect([...rollLanguageMap.get('4')!]).toEqual(['te']);
+    expect([...rollLanguageMap.get('5')!]).toEqual(['or']);
+    expect([...rollLanguageMap.get('6')!]).toEqual(['bn']);
+    expect([...rollLanguageMap.get('7')!]).toEqual(['gu']);
 
     const tags = new Set(seeded.map((r) => r.matchedTag));
     expect(tags.has('Expected')).toBe(true);
@@ -83,6 +111,13 @@ describe('db and demoSeed (in-memory fallback in test runtime)', () => {
     expect(tags.has('forgot to carry')).toBe(true);
     expect(tags.has('read ones digit')).toBe(true);
     expect(tags.has('Unclear, needs teacher')).toBe(true);
+
+    const deliverySummaries = new Set(
+      seeded.map((r) => r.deliveryMetrics.deliverySummary),
+    );
+    expect(deliverySummaries.has('Steady delivery')).toBe(true);
+    expect(deliverySummaries.has('Hesitant / needed extra time')).toBe(true);
+    expect(deliverySummaries.has('Noisy or unclear audio')).toBe(true);
 
     const hasObservations = seeded.some((r) => r.observations.length > 0);
     expect(hasObservations).toBe(true);
@@ -95,11 +130,18 @@ describe('db and demoSeed (in-memory fallback in test runtime)', () => {
         expect(record.followUpAudioBlob).not.toBeNull();
         expect(record.followUpAudioBlob?.type).toBe('audio/wav');
       }
+      expect(record.deliveryMetrics.audioQuality).toBe(record.audioQuality);
+      expect(record.deliveryMetrics.retryCount).toBe(record.retryCount);
+      expect(record.deliveryMetrics.speakingDurationMs).toBe(record.durationMs);
+      expect(record.deliveryMetrics.deliverySummary).toBe(
+        computeDeliverySummary(record.deliveryMetrics),
+      );
       expect(
         matchMisconception(
           record.questionId,
           record.initialTranscript,
           record.followUpTranscript,
+          record.language,
         ).tag,
       ).toBe(record.matchedTag);
     }

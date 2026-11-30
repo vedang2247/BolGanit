@@ -250,5 +250,111 @@ describe('flowStateMachine', () => {
     expect(state.phase).toBe('SAVING_AND_ADVANCING');
     expect(state.matchedTag).toBe('Expected');
     expect(state.audioQuality).toBe('noisy');
+    expect(state.deliveryMetrics.deliverySummary).toBe('Noisy or unclear audio');
+  });
+
+  it('populates SpeechDeliveryMetrics accurately for voice turns and pure typed fallback turns', () => {
+    // Voice turn with pause and slow onset latency
+    let voiceState = createInitialFlowState();
+    voiceState = applyActions(voiceState, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'INITIAL_ANSWER_RECEIVED',
+        payload: {
+          transcript: '35',
+          lang: 'mr',
+          audioQuality: 'ok',
+          onsetLatencyMs: 4350,
+          midPauseCount: 1,
+          ambientNoiseDb: -45.2,
+          durationMs: 4100,
+        },
+      },
+      { type: 'FOLLOW_UP_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'FOLLOW_UP_ANSWER_RECEIVED',
+        payload: {
+          transcript: 'sat madhun don paach char madhun ek teen',
+          lang: 'mr',
+          audioQuality: 'ok',
+          onsetLatencyMs: 900,
+          midPauseCount: 1,
+          ambientNoiseDb: -44.8,
+          durationMs: 5200,
+        },
+      },
+    ]);
+
+    expect(voiceState.deliveryMetrics).toEqual({
+      onsetLatencyMs: 4350,
+      speakingDurationMs: 9300,
+      midPauseCount: 2,
+      selfCorrected: false,
+      retryCount: 0,
+      ambientNoiseDb: -44.8,
+      audioQuality: 'ok',
+      deliverySummary: 'Hesitant / needed extra time',
+    });
+
+    // Typed fallback turn: steady when clean, hesitant when self-corrected
+    let typedSteady = createInitialFlowState();
+    typedSteady = applyActions(typedSteady, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'SHOW_TYPED_FALLBACK' },
+      {
+        type: 'INITIAL_ANSWER_RECEIVED',
+        payload: {
+          transcript: '25',
+          lang: 'ta',
+          audioBlob: null,
+          audioQuality: 'unavailable',
+          onsetLatencyMs: null,
+          midPauseCount: 0,
+          ambientNoiseDb: null,
+          durationMs: 0,
+        },
+      },
+    ]);
+    expect(typedSteady.deliveryMetrics).toEqual({
+      onsetLatencyMs: null,
+      speakingDurationMs: 0,
+      midPauseCount: 0,
+      selfCorrected: false,
+      retryCount: 0,
+      ambientNoiseDb: null,
+      audioQuality: 'unavailable',
+      deliverySummary: 'Steady delivery',
+    });
+
+    let typedSelfCorrected = createInitialFlowState();
+    typedSelfCorrected = applyActions(typedSelfCorrected, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'SHOW_TYPED_FALLBACK' },
+      {
+        type: 'INITIAL_ANSWER_RECEIVED',
+        payload: {
+          transcript: '35 illai 25',
+          lang: 'ta',
+          audioBlob: null,
+          audioQuality: 'unavailable',
+          onsetLatencyMs: null,
+          midPauseCount: 0,
+          ambientNoiseDb: null,
+          durationMs: 0,
+        },
+      },
+    ]);
+    expect(typedSelfCorrected.deliveryMetrics).toEqual({
+      onsetLatencyMs: null,
+      speakingDurationMs: 0,
+      midPauseCount: 0,
+      selfCorrected: true,
+      retryCount: 0,
+      ambientNoiseDb: null,
+      audioQuality: 'unavailable',
+      deliverySummary: 'Hesitant / needed extra time',
+    });
   });
 });

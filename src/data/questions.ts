@@ -3,8 +3,25 @@ import type {
   MisconceptionTag,
   QuestionId,
   QuestionSpec,
+  SpokenPrompt,
   SystemPrompts,
 } from '../types/models';
+import { LANGUAGES } from './languages';
+
+function buildQuestionPrompts(
+  questionId: QuestionId,
+): Record<Language, SpokenPrompt> {
+  return {
+    mr: LANGUAGES.mr.prompts[questionId],
+    hi: LANGUAGES.hi.prompts[questionId],
+    en: LANGUAGES.en.prompts[questionId],
+    ta: LANGUAGES.ta.prompts[questionId],
+    te: LANGUAGES.te.prompts[questionId],
+    or: LANGUAGES.or.prompts[questionId],
+    bn: LANGUAGES.bn.prompts[questionId],
+    gu: LANGUAGES.gu.prompts[questionId],
+  };
+}
 
 /**
  * Ordered diagnostic items for Child mode.
@@ -15,46 +32,19 @@ export const QUESTIONS: readonly QuestionSpec[] = [
     id: 'Q1',
     displayText: '42 - 17',
     expectedAnswer: 25,
-    prompts: {
-      mr: {
-        devanagari: 'बेचाळीस मधून सतरा गेले तर किती राहिले?',
-        roman: 'Bechalis madhun satra gele tar kiti rahile?',
-      },
-      hi: {
-        devanagari: 'बयालीस में से सत्रह गए तो कितने बचे?',
-        roman: 'Bayalis mein se satrah gaye toh kitne bache?',
-      },
-    },
+    prompts: buildQuestionPrompts('Q1'),
   },
   {
     id: 'Q2',
     displayText: '38 + 15',
     expectedAnswer: 53,
-    prompts: {
-      mr: {
-        devanagari: 'अडतीस आणि पंधरा मिळून किती होतात?',
-        roman: 'Adatis ani pandhra milun kiti hotat?',
-      },
-      hi: {
-        devanagari: 'अड़तीस और पंद्रह मिलाकर कितने हुए?',
-        roman: 'Adtis aur pandrah milake kitne hue?',
-      },
-    },
+    prompts: buildQuestionPrompts('Q2'),
   },
   {
     id: 'Q3',
     displayText: '53',
     expectedAnswer: 5,
-    prompts: {
-      mr: {
-        devanagari: 'त्रेपन्न मध्ये किती दशक आहेत?',
-        roman: 'Trepanna madhe kiti dashak aahet?',
-      },
-      hi: {
-        devanagari: 'तिरपन में कितनी दहाई हैं?',
-        roman: 'Tirpan mein kitni dahai hain?',
-      },
-    },
+    prompts: buildQuestionPrompts('Q3'),
   },
 ] as const;
 
@@ -65,36 +55,21 @@ export const QUESTION_BY_ID: Record<QuestionId, QuestionSpec> = {
   Q3: QUESTIONS[2],
 };
 
-/** Spoken follow-up, retry, and completion prompts per language (Devanagari + Roman fallback). */
+function buildSystemPrompts(lang: Language): SystemPrompts {
+  const { followUp, retry, finish } = LANGUAGES[lang].prompts;
+  return { followUp, retry, finish };
+}
+
+/** Spoken follow-up, retry, and completion prompts per language (derived from `LANGUAGES`). */
 export const PROMPTS: Record<Language, SystemPrompts> = {
-  mr: {
-    followUp: {
-      devanagari: 'तू हे कसे केलेस, सांगशील का?',
-      roman: 'Tu he kase keles, sangshil ka?',
-    },
-    retry: {
-      devanagari: 'पुन्हा एकदा सांगशील का?',
-      roman: 'Punha ekda sangshil ka?',
-    },
-    finish: {
-      devanagari: 'छान, आता टीचरला फोन दे.',
-      roman: 'Chhan, ata teacher la phone de.',
-    },
-  },
-  hi: {
-    followUp: {
-      devanagari: 'तुमने यह कैसे किया, ज़रा बताओ?',
-      roman: 'Tumne yeh kaise kiya, zara batao?',
-    },
-    retry: {
-      devanagari: 'एक बार फिर बोलो ना?',
-      roman: 'Ek baar phir bolo na?',
-    },
-    finish: {
-      devanagari: 'शाबाश, अब टीचर को फोन दे दो.',
-      roman: 'Shabash, ab teacher ko phone de do.',
-    },
-  },
+  mr: buildSystemPrompts('mr'),
+  hi: buildSystemPrompts('hi'),
+  en: buildSystemPrompts('en'),
+  ta: buildSystemPrompts('ta'),
+  te: buildSystemPrompts('te'),
+  or: buildSystemPrompts('or'),
+  bn: buildSystemPrompts('bn'),
+  gu: buildSystemPrompts('gu'),
 };
 
 /** Concise, one-line English reteach guidance shown to teachers for non-expected tags. */

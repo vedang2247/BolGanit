@@ -1,7 +1,7 @@
-import { PROMPTS, QUESTION_BY_ID } from '../data/questions';
-import type { Language, QuestionId, SpokenPrompt } from '../types/models';
+import { getLanguageConfig } from '../data/languages';
+import type { Language, PromptKey, SpokenPrompt } from '../types/models';
 
-export type PromptKey = QuestionId | 'followUp' | 'retry' | 'finish';
+export type { PromptKey };
 
 export interface VoiceSupportInfo {
   hasNativeVoice: boolean;
@@ -19,13 +19,16 @@ const MAX_SAFETY_TIMEOUT_MS = 15000;
 const AUDIO_TIMEOUT_MS = 15000;
 const MS_PER_CHAR = 180;
 
+/** Languages that ship bundled offline native MP3 prompt recordings under `public/audio/{lang}/`. */
+const BUNDLED_AUDIO_LANGUAGES: ReadonlySet<Language> = new Set(['mr', 'hi']);
+
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let voicesListenerAttached = false;
 let activeTimerId: ReturnType<typeof setTimeout> | null = null;
 let activeResolve: (() => void) | null = null;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let activeAudioElement: HTMLAudioElement | null = null;
-let activeCancelFlag: (() => void) | null = null;
+let activeSpeechSequence = 0;
 let sharedAudioContext: AudioContext | null = null;
 
 function hasSpeechSynthesis(): boolean {
@@ -129,11 +132,12 @@ function resolveVoiceSelection(lang: Language): {
 } {
   ensureVoicesListener();
   const voices = refreshVoices();
-  const targetExact = lang === 'mr' ? 'mr-in' : 'hi-in';
+  const config = getLanguageConfig(lang);
+  const targetExact = normalizeLangTag(config.bcp47);
   const nativeVoice = findBestVoiceForTag(voices, targetExact, lang);
 
-  // If Marathi OS voice is missing, prefer an Indian Hindi voice (same Devanagari phonetics)
-  // before falling back to Indian English (en-IN) — avoiding unnatural en-US/en-GB accents.
+  // If Marathi OS voice is missing, prefer an Indian Hindi voice (shared Devanagari script)
+  // before falling back to Indian English (en-IN).
   const indianDevanagariVoice =
     !nativeVoice && lang === 'mr'
       ? findBestVoiceForTag(voices, 'hi-in', 'hi')
@@ -148,18 +152,11 @@ function resolveVoiceSelection(lang: Language): {
 }
 
 function getPromptContent(promptKey: PromptKey, lang: Language): SpokenPrompt {
-  if (promptKey === 'Q1' || promptKey === 'Q2' || promptKey === 'Q3') {
-    return QUESTION_BY_ID[promptKey].prompts[lang];
-  }
-  return PROMPTS[lang][promptKey];
+  return getLanguageConfig(lang).prompts[promptKey];
 }
 
 function clearActiveSpeechState(): void {
-  if (activeCancelFlag) {
-    const markCancelled = activeCancelFlag;
-    activeCancelFlag = null;
-    markCancelled();
-  }
+  activeSpeechSequence += 1;
 
   if (activeTimerId !== null) {
     clearTimeout(activeTimerId);
@@ -188,8 +185,13 @@ function clearActiveSpeechState(): void {
   }
 }
 
+/** Reports whether the language includes bundled static MP3 audio clips. */
+export function hasBundledVoiceAudio(lang: Language): boolean {
+  return BUNDLED_AUDIO_LANGUAGES.has(lang);
+}
+
 /**
- * Checks whether a native Marathi (`mr-IN`) or Hindi (`hi-IN`) OS voice is available,
+ * Checks whether a browser TTS voice matching the language's `bcp47` locale is available,
  * or reports the Indian fallback voice (`hi-IN` for `mr`, or `en-IN`) if present.
  */
 export function checkVoiceSupport(lang: Language): VoiceSupportInfo {
@@ -228,8 +230,10 @@ export function stopSpeaking(): void {
 function speakWithSpeechSynthesis(
   promptKey: PromptKey,
   lang: Language,
+  sequenceId: number,
 ): Promise<void> {
   if (
+    sequenceId !== activeSpeechSequence ||
     !hasSpeechSynthesis() ||
     typeof SpeechSynthesisUtterance === 'undefined'
   ) {
@@ -240,14 +244,14 @@ function speakWithSpeechSynthesis(
   const { nativeVoice, indianDevanagariVoice, fallbackVoice } =
     resolveVoiceSelection(lang);
 
-  const devanagariVoice = nativeVoice ?? indianDevanagariVoice;
-  const text = devanagariVoice ? prompt.devanagari : prompt.roman;
+  const regionalVoice = nativeVoice ?? indianDevanagariVoice;
+  const text = regionalVoice ? prompt.native : prompt.roman;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = SPEECH_RATE;
 
-  if (devanagariVoice) {
-    utterance.voice = devanagariVoice;
-    utterance.lang = devanagariVoice.lang;
+  if (regionalVoice) {
+    utterance.voice = regionalVoice;
+    utterance.lang = regionalVoice.lang;
   } else if (fallbackVoice) {
     utterance.voice = fallbackVoice;
     utterance.lang = fallbackVoice.lang;
@@ -299,7 +303,12 @@ function speakWithSpeechSynthesis(
 function playBundledAudioPrompt(
   promptKey: PromptKey,
   lang: Language,
+  sequenceId: number,
 ): Promise<boolean> {
+  if (!BUNDLED_AUDIO_LANGUAGES.has(lang)) {
+    return Promise.resolve(false);
+  }
+
   const AudioCtor = getAudioConstructor();
   if (!AudioCtor) {
     return Promise.resolve(false);
@@ -307,7 +316,6 @@ function playBundledAudioPrompt(
 
   return new Promise<boolean>((resolve) => {
     let settled = false;
-    let cancelled = false;
 
     const audio = new AudioCtor(`/audio/${lang}/${promptKey}.mp3`);
     audio.preload = 'auto';
@@ -327,20 +335,16 @@ function playBundledAudioPrompt(
       if (activeResolve) {
         activeResolve = null;
       }
-      activeCancelFlag = null;
       audio.onended = null;
       audio.onerror = null;
       resolve(playedSuccessfully);
     };
 
-    activeCancelFlag = () => {
-      cancelled = true;
-    };
     activeAudioElement = audio;
     activeResolve = () => finish(true);
 
     audio.onended = () => finish(true);
-    audio.onerror = () => finish(cancelled);
+    audio.onerror = () => finish(sequenceId !== activeSpeechSequence);
 
     activeTimerId = setTimeout(() => finish(true), AUDIO_TIMEOUT_MS);
 
@@ -348,7 +352,7 @@ function playBundledAudioPrompt(
       const playResult = audio.play();
       if (playResult && typeof playResult.then === 'function') {
         playResult.catch(() => {
-          finish(cancelled);
+          finish(sequenceId !== activeSpeechSequence);
         });
       }
     } catch {
@@ -358,28 +362,23 @@ function playBundledAudioPrompt(
 }
 
 /**
- * Speaks a diagnostic prompt using bundled natural Marathi (`mr-IN`) / Hindi (`hi-IN`) audio clips
- * when available, falling back automatically to Web Speech synthesis (`mr-IN` -> `hi-IN` -> `en-IN`).
- * Always resolves cleanly on completion, error, cancellation, or safety timeout.
+ * Speaks a diagnostic prompt using bundled audio where shipped (`mr`, `hi`) or browser TTS
+ * via the language registry's `bcp47` locale and `native` script, falling back cleanly to
+ * `en-IN` Roman script when a native browser voice is unavailable.
  */
 export async function speakPrompt(
   promptKey: PromptKey,
   lang: Language,
 ): Promise<void> {
   stopSpeaking();
+  const sequenceId = activeSpeechSequence;
 
-  let wasCancelled = false;
-  const cancelTokenSetter = () => {
-    wasCancelled = true;
-  };
-  activeCancelFlag = cancelTokenSetter;
-
-  const playedBundled = await playBundledAudioPrompt(promptKey, lang);
-  if (playedBundled || wasCancelled) {
+  const playedBundled = await playBundledAudioPrompt(promptKey, lang, sequenceId);
+  if (playedBundled || sequenceId !== activeSpeechSequence) {
     return;
   }
 
-  await speakWithSpeechSynthesis(promptKey, lang);
+  await speakWithSpeechSynthesis(promptKey, lang, sequenceId);
 }
 
 /**

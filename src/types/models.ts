@@ -1,8 +1,11 @@
-/** Supported child interview languages: Marathi (`mr`) and Hindi (`hi`). */
-export type Language = 'mr' | 'hi';
+/** Supported child interview languages across 7 Indian regional scripts and English. */
+export type Language = 'mr' | 'hi' | 'en' | 'ta' | 'te' | 'or' | 'bn' | 'gu';
 
 /** Ordered diagnostic math items presented during a child session. */
 export type QuestionId = 'Q1' | 'Q2' | 'Q3';
+
+/** All prompt slots required for every registered language. */
+export type PromptKey = QuestionId | 'followUp' | 'retry' | 'finish';
 
 /** Deterministic classification tag assigned to a child's response. */
 export type MatchedTag =
@@ -26,10 +29,37 @@ export type ObservationPill =
   | '2 retries needed'
   | 'Noisy room — verify audio';
 
-/** Bilingual spoken prompt text: Devanagari for `mr-IN`/`hi-IN` TTS, Roman for `en-IN` fallback. */
+/** High-level observable speech delivery summary for a child's response. */
+export type DeliverySummary =
+  | 'Steady delivery'
+  | 'Hesitant / needed extra time'
+  | 'Noisy or unclear audio';
+
+/** Observable acoustic and pacing metrics attached to each stored response. */
+export interface SpeechDeliveryMetrics {
+  onsetLatencyMs: number | null;
+  speakingDurationMs: number;
+  midPauseCount: number;
+  selfCorrected: boolean;
+  retryCount: number;
+  ambientNoiseDb: number | null;
+  audioQuality: AudioQuality;
+  deliverySummary: DeliverySummary;
+}
+
+/** Bilingual spoken prompt text: native script for regional TTS, Roman for `en-IN` fallback. */
 export interface SpokenPrompt {
-  devanagari: string;
+  native: string;
   roman: string;
+}
+
+/** Modular language registry entry driving TTS, STT, Setup pills, and Child prompts. */
+export interface LanguageConfig {
+  code: Language;
+  label: string;
+  nativeLabel: string;
+  bcp47: string;
+  prompts: Record<PromptKey, SpokenPrompt>;
 }
 
 /** Definition for a single diagnostic question item. */
@@ -62,6 +92,7 @@ export interface ChildQuestionRecord {
   observations: ObservationPill[];
   retryCount: number;
   durationMs: number;
+  deliveryMetrics: SpeechDeliveryMetrics;
   timestamp: number;
   isDemo?: boolean;
 }

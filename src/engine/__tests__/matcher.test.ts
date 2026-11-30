@@ -125,3 +125,167 @@ describe('misconceptionMatcher', () => {
     ).toBe('Unclear, needs teacher');
   });
 });
+
+describe('7-language Q1/Q2/Q3 bug matching', () => {
+  it('matches Q1/Q2/Q3 misconceptions in Tamil (native and Roman)', () => {
+    expect(matchMisconception('Q1', 'முப்பத்தைந்து', '', 'ta').tag).toBe(
+      'subtracted smaller from bigger',
+    );
+    expect(
+      matchMisconception(
+        'Q1',
+        'muppaththaindhu',
+        'ezhu irandu aindhu naangu ondru moondru',
+        'ta',
+      ).tag,
+    ).toBe('subtracted smaller from bigger');
+
+    expect(
+      matchMisconception(
+        'Q2',
+        'நாற்பத்து மூன்று',
+        'எட்டு ஐந்து பதின்மூன்று மூன்று ஒன்று நான்கு',
+        'ta',
+      ).tag,
+    ).toBe('forgot to carry');
+    expect(matchMisconception('Q2', 'naarpathumoondru', '', 'ta').tag).toBe(
+      'forgot to carry',
+    );
+
+    expect(matchMisconception('Q3', 'மூன்று', '', 'ta').tag).toBe(
+      'read ones digit',
+    );
+    expect(matchMisconception('Q3', 'moondru', '', 'ta').tag).toBe(
+      'read ones digit',
+    );
+  });
+
+  it('matches Q1/Q2/Q3 misconceptions in Telugu (native and Roman)', () => {
+    expect(matchMisconception('Q1', 'ముప్పై ఐదు', '', 'te').tag).toBe(
+      'subtracted smaller from bigger',
+    );
+    expect(
+      matchMisconception(
+        'Q1',
+        'muppaiaidu',
+        'edu rendu aidu naalugu okati moodu',
+        'te',
+      ).tag,
+    ).toBe('subtracted smaller from bigger');
+
+    expect(
+      matchMisconception(
+        'Q2',
+        'నలభైమూడు',
+        'ఎనిమిది ఐదు పదమూడు మూడు ఒకటి నాలుగు',
+        'te',
+      ).tag,
+    ).toBe('forgot to carry');
+    expect(matchMisconception('Q2', 'nalabhaimoodu', '', 'te').tag).toBe(
+      'forgot to carry',
+    );
+
+    expect(matchMisconception('Q3', 'మూడు', '', 'te').tag).toBe(
+      'read ones digit',
+    );
+    expect(matchMisconception('Q3', 'moodu', '', 'te').tag).toBe(
+      'read ones digit',
+    );
+  });
+
+  it('matches Q1/Q2/Q3 misconceptions in Odia (native and Roman)', () => {
+    expect(matchMisconception('Q1', 'ପଇଁତିରିଶ', '', 'or').tag).toBe(
+      'subtracted smaller from bigger',
+    );
+    expect(matchMisconception('Q1', 'paintirisha', '', 'or').tag).toBe(
+      'subtracted smaller from bigger',
+    );
+
+    expect(matchMisconception('Q2', 'ତେୟାଳିଶ', '', 'or').tag).toBe(
+      'forgot to carry',
+    );
+    expect(matchMisconception('Q2', 'teyalisha', '', 'or').tag).toBe(
+      'forgot to carry',
+    );
+
+    expect(matchMisconception('Q3', 'ତିନି', '', 'or').tag).toBe(
+      'read ones digit',
+    );
+    expect(matchMisconception('Q3', 'tini', '', 'or').tag).toBe(
+      'read ones digit',
+    );
+  });
+
+  it('matches Q1/Q2/Q3 misconceptions in Bengali (native and Roman)', () => {
+    expect(matchMisconception('Q1', 'পঁয়ত্রিশ', '', 'bn').tag).toBe(
+      'subtracted smaller from bigger',
+    );
+    expect(matchMisconception('Q1', 'poytrish', '', 'bn').tag).toBe(
+      'subtracted smaller from bigger',
+    );
+
+    expect(matchMisconception('Q2', 'তেতাল্লিশ', '', 'bn').tag).toBe(
+      'forgot to carry',
+    );
+    expect(matchMisconception('Q2', 'tetallish', '', 'bn').tag).toBe(
+      'forgot to carry',
+    );
+
+    expect(matchMisconception('Q3', 'তিন', '', 'bn').tag).toBe(
+      'read ones digit',
+    );
+    expect(matchMisconception('Q3', 'tin', '', 'bn').tag).toBe(
+      'read ones digit',
+    );
+  });
+
+  it('matches Q1/Q2/Q3 misconceptions in Gujarati (native and Roman, with sattar/be overrides)', () => {
+    expect(matchMisconception('Q1', 'પાંત્રીસ', '', 'gu').tag).toBe(
+      'subtracted smaller from bigger',
+    );
+    const guOverrideMatch = matchMisconception(
+      'Q1',
+      'pantris, sattar mathi',
+      'saat mathi be paanch, chaar mathi ek tran',
+      'gu',
+    );
+    expect(guOverrideMatch.tag).toBe('subtracted smaller from bigger');
+    expect(guOverrideMatch.numbers).toEqual([35, 17, 7, 2, 5, 4, 1, 3]);
+
+    expect(matchMisconception('Q2', 'તેતાળીસ', '', 'gu').tag).toBe(
+      'forgot to carry',
+    );
+    expect(matchMisconception('Q2', 'tetalis', '', 'gu').tag).toBe(
+      'forgot to carry',
+    );
+
+    expect(matchMisconception('Q3', 'ત્રણ', '', 'gu').tag).toBe(
+      'read ones digit',
+    );
+    expect(matchMisconception('Q3', 'tran', '', 'gu').tag).toBe(
+      'read ones digit',
+    );
+  });
+
+  it('matches Q1/Q2/Q3 tags accurately in English', () => {
+    expect(
+      matchMisconception(
+        'Q1',
+        '35',
+        'four minus one is three, seven minus two is five',
+        'en',
+      ).tag,
+    ).toBe('subtracted smaller from bigger');
+    expect(matchMisconception('Q1', '25', '', 'en').tag).toBe('Expected');
+
+    expect(matchMisconception('Q2', '43', '', 'en').tag).toBe(
+      'forgot to carry',
+    );
+    expect(matchMisconception('Q2', '53', '', 'en').tag).toBe('Expected');
+
+    expect(matchMisconception('Q3', '3', '', 'en').tag).toBe(
+      'read ones digit',
+    );
+    expect(matchMisconception('Q3', '5', '', 'en').tag).toBe('Expected');
+  });
+});

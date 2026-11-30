@@ -16,6 +16,7 @@ export interface AudioCaptureResult {
   audioBlob: Blob | null;
   audioQuality: AudioQuality;
   baselineDb: number;
+  ambientNoiseDb: number | null;
   maxClippingRatio: number;
   onsetLatencyMs: number | null;
   midPauseCount: number;
@@ -203,6 +204,7 @@ export class AudioCaptureController {
         audioBlob: null,
         audioQuality: 'unavailable',
         baselineDb: this.baselineDb,
+        ambientNoiseDb: null,
         maxClippingRatio: this.maxClippingRatio,
         onsetLatencyMs: this.onsetLatencyMs,
         midPauseCount: this.midPauseCount,
@@ -445,10 +447,16 @@ export class AudioCaptureController {
     durationMs: number,
     audioBlob: Blob | null,
   ): AudioCaptureResult {
+    const ambientNoiseDb =
+      this.baselineSamples.length > 0
+        ? Math.round(this.baselineDb * 10) / 10
+        : null;
+
     return {
       audioBlob,
       audioQuality: classifyAudioQuality(this.baselineDb, this.maxClippingRatio),
       baselineDb: this.baselineDb,
+      ambientNoiseDb,
       maxClippingRatio: this.maxClippingRatio,
       onsetLatencyMs: this.onsetLatencyMs,
       midPauseCount: this.midPauseCount,

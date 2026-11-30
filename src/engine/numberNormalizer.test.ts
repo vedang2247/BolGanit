@@ -169,5 +169,68 @@ describe('extractNumbers', () => {
       selfCorrected: false,
     });
   });
+
+  it('converts Devanagari, Bengali, Gujarati, Odia, Tamil, and Telugu Unicode digits', () => {
+    const scripts: readonly string[] = [
+      '० १ २ ३ ४ ५ ६ ७ ८ ९', // Devanagari
+      '০ ১ ২ ৩ ৪ ৫ ৬ ৭ ৮ ৯', // Bengali
+      '૦ ૧ ૨ ૩ ૪ ૫ ૬ ૭ ૮ ૯', // Gujarati
+      '୦ ୧ ୨ ୩ ୪ ୫ ୬ ୭ ୮ ୯', // Odia
+      '௦ ௧ ௨ ௩ ௪ ௫ ௬ ௭ ௮ ௯', // Tamil
+      '౦ ౧ ౨ ౩ ౪ ౫ ౬ ౭ ౮ ౯', // Telugu
+    ];
+
+    for (const digits of scripts) {
+      expect(extractNumbers(digits).numbers).toEqual([
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+      ]);
+    }
+
+    expect(extractNumbers('২৫ ৩৫ ৪৩').numbers).toEqual([25, 35, 43]);
+    expect(extractNumbers('૨૫ ૩૫ ૪૩').numbers).toEqual([25, 35, 43]);
+    expect(extractNumbers('୨୫ ୩୫ ୪୩').numbers).toEqual([25, 35, 43]);
+    expect(extractNumbers('௨௫ ௩௫ ௪௩').numbers).toEqual([25, 35, 43]);
+    expect(extractNumbers('౨౫ ౩౫ ౪౩').numbers).toEqual([25, 35, 43]);
+  });
+
+  it('parses two-word Tamil and Telugu compounds and applies language overrides', () => {
+    expect(extractNumbers('முப்பத்து ஐந்து', 'ta').finalNumber).toBe(35);
+    expect(extractNumbers('muppathu aindhu', 'ta').finalNumber).toBe(35);
+    expect(extractNumbers('ముప్పై ఐదు', 'te').finalNumber).toBe(35);
+    expect(extractNumbers('muppai aidu', 'te').finalNumber).toBe(35);
+
+    expect(extractNumbers('sattar be', 'gu').numbers).toEqual([17, 2]);
+    expect(extractNumbers('sattar', 'hi').finalNumber).toBe(70);
+    expect(extractNumbers('naa', 'or').finalNumber).toBe(9);
+  });
+
+  it('detects regional self-correction cues across Tamil, Telugu, Odia, Bengali, and Gujarati', () => {
+    const cues: readonly string[] = [
+      '35 illai 25',
+      '35 இல்லை 25',
+      '35 ledu 25',
+      '35 లేదు 25',
+      '35 na 25',
+      '35 ନା 25',
+      '35 না 25',
+      '35 nathi 25',
+      '35 નથી 25',
+    ];
+
+    for (const utterance of cues) {
+      expect(extractNumbers(utterance)).toEqual({
+        numbers: [35, 25],
+        finalNumber: 25,
+        selfCorrected: true,
+      });
+    }
+
+    // Bengali "নয়" (9) must remain a number, not trigger a false correction cue
+    expect(extractNumbers('35 নয় 25', 'bn')).toEqual({
+      numbers: [35, 9, 25],
+      finalNumber: 25,
+      selfCorrected: false,
+    });
+  });
 });
 

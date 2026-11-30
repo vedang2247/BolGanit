@@ -1,5 +1,5 @@
 import { QUESTION_BY_ID } from '../data/questions';
-import type { MatchedTag, QuestionId } from '../types/models';
+import type { Language, MatchedTag, QuestionId } from '../types/models';
 import { extractNumbers } from './numberNormalizer';
 
 /** Result returned by `checkInitialAnswer`. */
@@ -69,8 +69,12 @@ function hasOrderedSubsequences(
 export function checkInitialAnswer(
   questionId: QuestionId,
   initialText: string,
+  lang?: Language,
 ): InitialAnswerCheckResult {
-  const { numbers, finalNumber, selfCorrected } = extractNumbers(initialText);
+  const { numbers, finalNumber, selfCorrected } = extractNumbers(
+    initialText,
+    lang,
+  );
   const expected = QUESTION_BY_ID[questionId].expectedAnswer;
 
   return {
@@ -90,9 +94,10 @@ export function matchMisconception(
   questionId: QuestionId,
   initialText: string,
   followUpText: string,
+  lang?: Language,
 ): MisconceptionMatchResult {
-  const initial = extractNumbers(initialText);
-  const followUp = extractNumbers(followUpText);
+  const initial = extractNumbers(initialText, lang);
+  const followUp = extractNumbers(followUpText, lang);
   const numbers = [...initial.numbers, ...followUp.numbers];
   const selfCorrected = initial.selfCorrected || followUp.selfCorrected;
   const expected = QUESTION_BY_ID[questionId].expectedAnswer;
