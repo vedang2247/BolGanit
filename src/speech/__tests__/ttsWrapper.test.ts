@@ -65,7 +65,7 @@ describe('ttsWrapper', () => {
     vi.unstubAllGlobals();
   });
 
-  it('detects native mr-IN / hi-IN voices and falls back to en-IN or browser default', async () => {
+  it('detects native mr-IN / hi-IN voices and falls back to hi-IN / en-IN or browser default', async () => {
     const { checkVoiceSupport } = await import('../ttsWrapper');
 
     expect(checkVoiceSupport('mr')).toEqual({
@@ -102,6 +102,9 @@ describe('ttsWrapper', () => {
     const { speakPrompt } = await import('../ttsWrapper');
 
     const promise = speakPrompt('Q1', 'mr');
+    // Allow async bundled audio check to resolve before speechSynthesis runs
+    await vi.advanceTimersByTimeAsync(0);
+
     expect(cancelMock).toHaveBeenCalledTimes(1);
     expect(speakMock).toHaveBeenCalledTimes(1);
 
@@ -120,6 +123,8 @@ describe('ttsWrapper', () => {
     const { speakPrompt } = await import('../ttsWrapper');
 
     const promise = speakPrompt('followUp', 'hi');
+    await vi.advanceTimersByTimeAsync(0);
+
     const utt = spokenUtterances[0];
     expect(utt?.text).toBe(PROMPTS.hi.followUp.roman);
     expect(utt?.voice?.name).toBe('Rishi');
@@ -127,6 +132,83 @@ describe('ttsWrapper', () => {
 
     utt?.onerror?.({});
     await expect(promise).resolves.toBeUndefined();
+  });
+
+  it('prefers hi-IN Devanagari voice for Marathi when mr-IN OS voice is absent', async () => {
+    mockVoices = [
+      makeVoice('Microsoft David', 'en-US'),
+      makeVoice('Google हिन्दी', 'hi-IN'),
+    ];
+    const { speakPrompt } = await import('../ttsWrapper');
+
+    const promise = speakPrompt('Q1', 'mr');
+    await vi.advanceTimersByTimeAsync(0);
+
+    const utt = spokenUtterances[0];
+    expect(utt?.text).toBe(QUESTION_BY_ID.Q1.prompts.mr.devanagari);
+    expect(utt?.voice?.name).toBe('Google हिन्दी');
+    expect(utt?.lang).toBe('hi-IN');
+
+    utt?.onend?.({});
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  it('plays bundled static Marathi/Hindi MP3 audio first when browser Audio is available, falling back on error', async () => {
+    const playedSrcs: string[] = [];
+    interface MockAudioEl {
+      src: string;
+      preload: string;
+      onended: (() => void) | null;
+      onerror: (() => void) | null;
+      pause: ReturnType<typeof vi.fn>;
+      removeAttribute: ReturnType<typeof vi.fn>;
+      load: ReturnType<typeof vi.fn>;
+      play: ReturnType<typeof vi.fn>;
+    }
+    const createdAudios: MockAudioEl[] = [];
+
+    function MockAudio(src: string): MockAudioEl {
+      const el: MockAudioEl = {
+        src,
+        preload: 'none',
+        onended: null,
+        onerror: null,
+        pause: vi.fn(),
+        removeAttribute: vi.fn(),
+        load: vi.fn(),
+        play: vi.fn(() => {
+          playedSrcs.push(src);
+          return Promise.resolve();
+        }),
+      };
+      createdAudios.push(el);
+      return el;
+    }
+
+    vi.stubGlobal('window', {
+      Audio: MockAudio,
+      speechSynthesis: {
+        getVoices: () => [makeVoice('Microsoft David', 'en-US')],
+        cancel: cancelMock,
+        speak: speakMock,
+        addEventListener: vi.fn(),
+      },
+    });
+
+    const { speakPrompt } = await import('../ttsWrapper');
+    const p1 = speakPrompt('Q1', 'mr');
+    expect(playedSrcs).toEqual(['/audio/mr/Q1.mp3']);
+    expect(speakMock).not.toHaveBeenCalled();
+    createdAudios[0]?.onended?.();
+    await expect(p1).resolves.toBeUndefined();
+
+    // If audio errors, automatically fall back to speechSynthesis
+    const p2 = speakPrompt('Q2', 'hi');
+    createdAudios[1]?.onerror?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(speakMock).toHaveBeenCalledTimes(1);
+    spokenUtterances[0]?.onend?.({});
+    await expect(p2).resolves.toBeUndefined();
   });
 
   it('resolves via safety timeout if Chrome never fires onend or onerror', async () => {
@@ -151,6 +233,7 @@ describe('ttsWrapper', () => {
       resolved = true;
     });
 
+    await vi.advanceTimersByTimeAsync(0);
     stopSpeaking();
     await promise;
     expect(resolved).toBe(true);

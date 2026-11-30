@@ -1,5 +1,5 @@
 import {
-  AlertTriangle,
+  CheckCircle2,
   Lock,
   Play,
   Sparkles,
@@ -90,164 +90,173 @@ export function SetupScreen({
   };
 
   return (
-    <main className="min-h-screen w-full bg-amber-50/50 text-slate-900 flex flex-col items-center px-4 py-6">
-      <div className="w-full max-w-md space-y-5">
-        <header className="text-center pt-1">
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-            BolGanit
-          </h1>
-          <p className="mt-1 text-sm font-medium text-slate-600">
-            Voice-first early-maths check
-          </p>
-        </header>
-
-        {!hasNativeVoice && (
-          <div
-            role="status"
-            className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950 shadow-sm"
-          >
-            <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
-              aria-hidden="true"
-            />
-            <p className="leading-snug">
-              No Marathi/Hindi voice detected on this device — using en-IN
-              fallback. Install language voice pack in Android settings for best
-              speech.
+    <main className="min-h-screen w-full bg-gradient-to-b from-amber-50/60 via-stone-50 to-stone-100/80 text-slate-900 flex flex-col items-center justify-start md:justify-center px-4 py-6 md:px-8 md:py-10">
+      <div className="w-full max-w-md md:max-w-4xl space-y-6">
+        <header className="flex flex-col items-center text-center md:flex-row md:items-end md:justify-between md:text-left">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900">
+              BolGanit
+            </h1>
+            <p className="mt-1 text-sm md:text-base font-medium text-slate-600">
+              Voice-first early-maths check
             </p>
           </div>
-        )}
 
-        <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm space-y-5">
-          <div>
-            <label
-              htmlFor="roll-number-input"
-              className="block text-sm font-semibold text-slate-800"
-            >
-              Child Roll Number — no names stored
-            </label>
-            <input
-              id="roll-number-input"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={4}
-              value={rollNumber}
-              onChange={(e) => handleRollChange(e.target.value)}
-              placeholder="e.g. 14"
-              className="mt-2 w-full rounded-2xl border-2 border-stone-200 bg-stone-50 px-4 py-3.5 text-xl font-bold tracking-wide text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <span className="block text-sm font-semibold text-slate-800">
-              Interview Language
+          <div className="mt-3 md:mt-0 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+            <span>
+              {hasNativeVoice
+                ? 'Natural Marathi & Hindi speech ready'
+                : 'Built-in Marathi & Hindi teacher voice audio ready'}
             </span>
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                aria-pressed={language === 'mr'}
-                onClick={() => onLanguageChange('mr')}
-                className={`min-h-[54px] rounded-full border-2 px-4 py-3 text-base font-bold transition-colors ${
-                  language === 'mr'
-                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                    : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
-                }`}
-              >
-                Marathi / मराठी
-              </button>
-              <button
-                type="button"
-                aria-pressed={language === 'hi'}
-                onClick={() => onLanguageChange('hi')}
-                className={`min-h-[54px] rounded-full border-2 px-4 py-3 text-base font-bold transition-colors ${
-                  language === 'hi'
-                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                    : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
-                }`}
-              >
-                Hindi / हिंदी
-              </button>
-            </div>
           </div>
+        </header>
 
-          <button
-            type="button"
-            disabled={!canStart}
-            onClick={onStartCheck}
-            className="flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-600 px-5 py-4 text-lg font-bold text-white shadow-md transition-colors hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none"
-          >
-            <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-            Start Child Check
-          </button>
-        </section>
+        <div className="grid gap-5 md:grid-cols-12 md:items-start">
+          <section className="md:col-span-7 rounded-3xl border border-stone-200 bg-white p-5 md:p-7 shadow-sm space-y-5">
+            <div>
+              <label
+                htmlFor="roll-number-input"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                Child Roll Number — no names stored
+              </label>
+              <input
+                id="roll-number-input"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={4}
+                value={rollNumber}
+                onChange={(e) => handleRollChange(e.target.value)}
+                placeholder="e.g. 14"
+                className="mt-2 w-full rounded-2xl border-2 border-stone-200 bg-stone-50 px-4 py-3.5 text-xl font-bold tracking-wide text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
+            </div>
 
-        <section className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                <Sparkles className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900">
-                  Demo Mode (6 sample children)
-                </p>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {isDemoLoading
-                    ? 'Updating sample records…'
-                    : demoEnabled
-                      ? 'Preloaded Marathi & Hindi samples active in Teacher Map.'
-                      : 'Preload 18 Marathi & Hindi samples to explore without a mic.'}
-                </p>
+            <div>
+              <span className="block text-sm font-semibold text-slate-800">
+                Interview Language
+              </span>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  aria-pressed={language === 'mr'}
+                  onClick={() => onLanguageChange('mr')}
+                  className={`min-h-[54px] rounded-full border-2 px-4 py-3 text-base font-bold transition-colors ${
+                    language === 'mr'
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                      : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
+                  }`}
+                >
+                  Marathi / मराठी
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={language === 'hi'}
+                  onClick={() => onLanguageChange('hi')}
+                  className={`min-h-[54px] rounded-full border-2 px-4 py-3 text-base font-bold transition-colors ${
+                    language === 'hi'
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                      : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
+                  }`}
+                >
+                  Hindi / हिंदी
+                </button>
               </div>
             </div>
 
             <button
               type="button"
-              role="switch"
-              aria-checked={demoEnabled}
-              aria-label="Demo Mode (6 sample children)"
-              disabled={isDemoLoading}
-              onClick={() => void onToggleDemo(!demoEnabled)}
-              className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 ${
-                demoEnabled ? 'bg-indigo-600' : 'bg-stone-300'
-              }`}
+              disabled={!canStart}
+              onClick={onStartCheck}
+              className="flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-600 px-5 py-4 text-lg font-bold text-white shadow-md transition-colors hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none"
             >
-              <span
-                className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
-                  demoEnabled ? 'translate-x-6' : 'translate-x-0.5'
-                }`}
-              />
+              <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+              Start Child Check
             </button>
+          </section>
+
+          <div className="md:col-span-5 space-y-4">
+            <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                    <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">
+                      Demo Mode (6 sample children)
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {isDemoLoading
+                        ? 'Updating sample records…'
+                        : demoEnabled
+                          ? 'Preloaded Marathi & Hindi samples active in Teacher Map.'
+                          : 'Preload 18 Marathi & Hindi samples to explore without a mic.'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={demoEnabled}
+                  aria-label="Demo Mode (6 sample children)"
+                  disabled={isDemoLoading}
+                  onClick={() => void onToggleDemo(!demoEnabled)}
+                  className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 ${
+                    demoEnabled ? 'bg-indigo-600' : 'bg-stone-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
+                      demoEnabled ? 'translate-x-6' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+            </section>
+
+            <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm space-y-3">
+              <div className="grid grid-cols-2 md:grid-cols-1 gap-3">
+                <button
+                  type="button"
+                  onClick={onOpenTeacherMap}
+                  className="flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white px-3 py-3 text-xs sm:text-sm font-bold text-slate-800 shadow-sm transition-colors hover:bg-stone-50 active:bg-stone-100"
+                >
+                  <Lock className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+                  Teacher Map (PIN)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-white px-3 py-3 text-xs sm:text-sm font-bold text-rose-700 shadow-sm transition-colors hover:bg-rose-50 active:bg-rose-100"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Delete All Data
+                </button>
+              </div>
+
+              {recordCount > 0 && (
+                <p className="text-center text-xs font-medium text-slate-500">
+                  {recordCount} local response{recordCount === 1 ? '' : 's'}{' '}
+                  stored on this device
+                </p>
+              )}
+            </section>
+
+            <section className="hidden md:block rounded-3xl border border-stone-200 bg-white/80 p-5 text-xs text-slate-600 space-y-1.5">
+              <p className="font-bold text-slate-800">
+                Classroom &amp; Laptop Ready
+              </p>
+              <p>• 3 voice-led checks (42 − 17, 38 + 15, 53 tens).</p>
+              <p>• Works via mic or “Type what the child said” fallback.</p>
+              <p>• All data stays local in IndexedDB (PIN 1234).</p>
+            </section>
           </div>
-        </section>
-
-        <section className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={onOpenTeacherMap}
-            className="flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 shadow-sm transition-colors hover:bg-stone-50 active:bg-stone-100"
-          >
-            <Lock className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-            Teacher Map (PIN)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowDeleteConfirm(true)}
-            className="flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-white px-4 py-3 text-sm font-bold text-rose-700 shadow-sm transition-colors hover:bg-rose-50 active:bg-rose-100"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Delete All Data
-          </button>
-        </section>
-
-        {recordCount > 0 && (
-          <p className="text-center text-xs text-slate-500">
-            {recordCount} local response{recordCount === 1 ? '' : 's'} stored on
-            this device
-          </p>
-        )}
+        </div>
       </div>
 
       {showDeleteConfirm && (

@@ -520,7 +520,7 @@ export function ChildQuestionScreen({
           <Lock className="h-5 w-5" aria-hidden="true" />
         </button>
 
-        <section className="w-full max-w-md rounded-3xl border border-emerald-200 bg-white p-8 text-center shadow-md space-y-6">
+        <section className="w-full max-w-md md:max-w-lg rounded-3xl border border-emerald-200 bg-white p-8 md:p-10 text-center shadow-md space-y-6">
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
             <CheckCircle2 className="h-12 w-12" aria-hidden="true" />
           </div>
@@ -579,8 +579,8 @@ export function ChildQuestionScreen({
               : 'Tap the mic and speak';
 
   return (
-    <main className="relative min-h-screen w-full bg-amber-50/50 text-slate-900 flex flex-col items-center px-4 py-5">
-      <header className="w-full max-w-md flex items-center justify-between">
+    <main className="relative min-h-screen w-full bg-gradient-to-b from-amber-50/60 via-stone-50 to-stone-100/80 text-slate-900 flex flex-col items-center px-4 py-5 md:px-8 md:py-8">
+      <header className="w-full max-w-md md:max-w-2xl flex items-center justify-between">
         <div
           className="flex items-center gap-2.5"
           aria-label={`Question ${state.questionIndex + 1} of 3`}
@@ -591,7 +591,7 @@ export function ChildQuestionScreen({
             return (
               <span
                 key={q.id}
-                className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold transition-colors ${
+                className={`flex h-9 w-9 md:h-10 md:w-10 items-center justify-center rounded-full text-sm font-bold transition-colors ${
                   isCurrent
                     ? 'bg-indigo-600 text-white shadow-sm ring-4 ring-indigo-100'
                     : isCompleted
@@ -615,16 +615,16 @@ export function ChildQuestionScreen({
         </button>
       </header>
 
-      <div className="mt-5 w-full max-w-md flex-1 flex flex-col items-center justify-between gap-5 pb-4">
-        <section className="w-full rounded-3xl border border-stone-200 bg-white px-6 py-8 text-center shadow-sm">
+      <div className="mt-5 md:mt-8 w-full max-w-md md:max-w-2xl flex-1 flex flex-col items-center justify-between md:justify-center gap-5 md:gap-8 pb-4">
+        <section className="w-full rounded-3xl border border-stone-200 bg-white px-6 py-8 md:px-10 md:py-11 text-center shadow-sm">
           <div
-            className="text-6xl font-black tracking-tight text-slate-900 tabular-nums sm:text-7xl"
+            className="text-6xl font-black tracking-tight text-slate-900 tabular-nums sm:text-7xl md:text-8xl"
             aria-label={currentQuestion.displayText}
           >
             {currentQuestion.displayText}
           </div>
 
-          <p className="mt-4 text-base font-medium text-slate-700 leading-relaxed">
+          <p className="mt-4 md:mt-5 text-base md:text-xl font-medium text-slate-700 leading-relaxed">
             {activePromptText}
           </p>
 
@@ -635,7 +635,7 @@ export function ChildQuestionScreen({
               state.phase !== 'READY_FOLLOW_UP'
             }
             onClick={handleReplay}
-            className="mt-5 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-5 py-2 text-sm font-bold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-5 md:mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-5 py-2 text-sm md:text-base font-bold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Volume2 className="h-4 w-4" aria-hidden="true" />
             Replay Question
@@ -667,13 +667,15 @@ export function ChildQuestionScreen({
         )}
 
         <section className="w-full flex flex-col items-center gap-3">
-          <p className="text-sm font-semibold text-slate-600">{statusLabel}</p>
+          <p className="text-sm md:text-base font-semibold text-slate-600">
+            {statusLabel}
+          </p>
 
           <div className="relative flex items-center justify-center">
             {isListening && (
               <span
                 aria-hidden="true"
-                className="absolute h-32 w-32 animate-ping rounded-full bg-rose-400/40"
+                className="absolute h-32 w-32 md:h-36 md:w-36 animate-ping rounded-full bg-rose-400/40"
               />
             )}
             <button
@@ -681,7 +683,7 @@ export function ChildQuestionScreen({
               disabled={!canInteractWithMic || isSpeaking}
               onClick={handleMicButtonClick}
               aria-label={isListening ? 'Stop listening' : 'Tap to speak'}
-              className={`relative z-10 flex h-28 w-28 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none ${
+              className={`relative z-10 flex h-28 w-28 md:h-32 md:w-32 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500 disabled:shadow-none ${
                 isListening
                   ? 'bg-rose-600 text-white hover:bg-rose-700'
                   : 'bg-indigo-600 text-white hover:bg-indigo-700'
@@ -696,7 +698,7 @@ export function ChildQuestionScreen({
           </div>
 
           {isListening && (
-            <div className="w-full max-w-xs space-y-1.5">
+            <div className="w-full max-w-xs md:max-w-sm space-y-1.5">
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-stone-200">
                 <div
                   className="h-full rounded-full bg-rose-500 transition-[width] duration-100"
@@ -715,7 +717,7 @@ export function ChildQuestionScreen({
           )}
         </section>
 
-        <section className="w-full">
+        <section className="w-full max-w-md md:max-w-xl">
           <div className="flex justify-center">
             <button
               type="button"

@@ -193,15 +193,15 @@ export function TeacherClassMapScreen({
   };
 
   return (
-    <main className="min-h-screen w-full bg-stone-50 text-slate-900 px-4 py-5">
-      <div className="mx-auto w-full max-w-2xl space-y-5">
-        <header className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+    <main className="min-h-screen w-full bg-stone-50 text-slate-900 px-4 py-5 md:px-8 md:py-8">
+      <div className="mx-auto w-full max-w-2xl md:max-w-4xl lg:max-w-5xl space-y-5">
+        <header className="rounded-3xl border border-stone-200 bg-white p-4 md:p-6 shadow-sm space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+              <h1 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
                 Class Misconception Map
               </h1>
-              <p className="text-xs font-semibold text-slate-600">
+              <p className="text-xs md:text-sm font-semibold text-slate-600">
                 {records.length} total check{records.length === 1 ? '' : 's'}
                 {selectedFilter !== 'ALL'
                   ? ` · ${filteredRecords.length} shown for ${selectedFilter}`
@@ -209,11 +209,11 @@ export function TeacherClassMapScreen({
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onBackToSetup}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-stone-50"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs md:text-sm font-bold text-slate-800 hover:bg-stone-50"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back to Setup
@@ -222,7 +222,7 @@ export function TeacherClassMapScreen({
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(true)}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs md:text-sm font-bold text-rose-700 hover:bg-rose-100"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 Delete All
@@ -243,7 +243,7 @@ export function TeacherClassMapScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedFilter(pill.id)}
-                  className={`min-h-[38px] rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  className={`min-h-[38px] rounded-full border px-4 py-1.5 text-xs md:text-sm font-bold transition-colors ${
                     active
                       ? 'border-indigo-600 bg-indigo-600 text-white'
                       : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
@@ -257,7 +257,7 @@ export function TeacherClassMapScreen({
         </header>
 
         {records.length === 0 && (
-          <div className="rounded-3xl border border-dashed border-stone-300 bg-white p-6 text-center text-sm text-slate-600">
+          <div className="rounded-3xl border border-dashed border-stone-300 bg-white p-6 md:p-8 text-center text-sm md:text-base text-slate-600">
             No checks stored locally yet. Return to Setup to start a child check
             or enable Demo Mode.
           </div>
@@ -279,11 +279,11 @@ export function TeacherClassMapScreen({
                   disabled={!hasItems}
                   aria-expanded={hasItems ? isExpanded : false}
                   onClick={() => toggleExpand(tag)}
-                  className="flex w-full items-start justify-between gap-3 p-4 text-left transition-colors hover:bg-stone-50/70 disabled:cursor-default disabled:hover:bg-transparent"
+                  className="flex w-full items-start justify-between gap-3 p-4 md:p-5 text-left transition-colors hover:bg-stone-50/70 disabled:cursor-default disabled:hover:bg-transparent"
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-extrabold text-slate-900">
+                      <h2 className="text-base md:text-lg font-extrabold text-slate-900">
                         {tag}
                       </h2>
                       <span
@@ -315,9 +315,12 @@ export function TeacherClassMapScreen({
                 </button>
 
                 {isExpanded && hasItems && (
-                  <div className="border-t border-stone-200 bg-stone-50/60 divide-y divide-stone-200">
+                  <div className="border-t border-stone-200 bg-stone-50/60 p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
                     {groupRecords.map((record) => (
-                      <div key={record.id} className="p-4 space-y-3">
+                      <div
+                        key={record.id}
+                        className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3 shadow-sm"
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
