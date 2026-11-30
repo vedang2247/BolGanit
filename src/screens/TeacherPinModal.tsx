@@ -1,5 +1,5 @@
 import { Delete, Lock, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface TeacherPinModalProps {
   onSuccess: () => void;
@@ -35,37 +35,42 @@ function getExpectedPin(): string {
 export function TeacherPinModal({ onSuccess, onCancel }: TeacherPinModalProps) {
   const [pin, setPin] = useState('');
   const [errorText, setErrorText] = useState<string | null>(null);
+  const pinRef = useRef('');
   const expectedPin = getExpectedPin();
 
   const submitDigit = useCallback(
     (digit: string) => {
-      if (pin.length >= 4) {
+      if (pinRef.current.length >= 4) {
         return;
       }
-      const next = `${pin}${digit}`;
+      const next = `${pinRef.current}${digit}`;
       if (next.length < 4) {
+        pinRef.current = next;
         setErrorText(null);
         setPin(next);
         return;
       }
+      pinRef.current = '';
+      setPin('');
       if (next === expectedPin) {
         setErrorText(null);
-        setPin('');
         onSuccess();
       } else {
         setErrorText('Incorrect PIN. Try again.');
-        setPin('');
       }
     },
-    [pin, expectedPin, onSuccess],
+    [expectedPin, onSuccess],
   );
 
   const handleBackspace = useCallback(() => {
+    const next = pinRef.current.slice(0, -1);
+    pinRef.current = next;
     setErrorText(null);
-    setPin((prev) => prev.slice(0, -1));
+    setPin(next);
   }, []);
 
   const handleClear = useCallback(() => {
+    pinRef.current = '';
     setErrorText(null);
     setPin('');
   }, []);

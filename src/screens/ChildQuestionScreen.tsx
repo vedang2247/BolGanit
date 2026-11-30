@@ -747,6 +747,9 @@ export function ChildQuestionScreen({
               )}
               <div className="flex gap-2">
                 <input
+                  id="typed-child-response"
+                  name="typedChildResponse"
+                  aria-label="Type what the child said"
                   type="text"
                   value={typedText}
                   onChange={(e) => setTypedText(e.target.value)}
