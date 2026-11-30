@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createInitialFlowState,
+  flowReducer,
+  type FlowAction,
+  type FlowState,
+} from '../flowStateMachine';
+
+function applyActions(
+  initial: FlowState,
+  actions: readonly FlowAction[],
+): FlowState {
+  return actions.reduce((state, action) => flowReducer(state, action), initial);
+}
+
+describe('flowStateMachine', () => {
+  it('skips follow-up on an expected initial answer and advances cleanly', () => {
+    let state = createInitialFlowState();
+    expect(state.phase).toBe('SPEAK_QUESTION');
+    expect(state.questionIndex).toBe(0);
+
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'INITIAL_ANSWER_RECEIVED',
+        payload: { transcript: 'पंचवीस', durationMs: 3200 },
+      },
+    ]);
+
+    expect(state.phase).toBe('SAVING_AND_ADVANCING');
+    expect(state.matchedTag).toBe('Expected');
+    expect(state.followUpTranscript).toBe('');
+    expect(state.followUpAudioBlob).toBeNull();
+
+    state = flowReducer(state, { type: 'SAVED_AND_ADVANCE' });
+    expect(state.phase).toBe('SPEAK_QUESTION');
+    expect(state.questionIndex).toBe(1);
+    expect(state.retryCount).toBe(0);
+    expect(state.initialTranscript).toBe('');
+  });
+
+  it('triggers exactly one follow-up on a non-expected answer and matches misconception', () => {
+    let state = createInitialFlowState();
+
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'INITIAL_ANSWER_RECEIVED',
+        payload: { transcript: '35', durationMs: 4000 },
+      },
+    ]);
+
+    expect(state.phase).toBe('SPEAK_FOLLOW_UP');
+    expect(state.initialTranscript).toBe('35');
+
+    state = applyActions(state, [
+      { type: 'FOLLOW_UP_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'FOLLOW_UP_ANSWER_RECEIVED',
+        payload: {
+          transcript:
+            'chaar madhun ek gele, teen rahile. Sat madhun don gele, paach rahile',
+          durationMs: 6500,
+        },
+      },
+    ]);
+
+    expect(state.phase).toBe('SAVING_AND_ADVANCING');
+    expect(state.matchedTag).toBe('subtracted smaller from bigger');
+    expect(state.durationMs).toBe(10500);
+  });
+
+  it('does not retry a non-empty non-numeric follow-up such as "mala mahit nahi"', () => {
+    let state = createInitialFlowState();
+
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      { type: 'INITIAL_ANSWER_RECEIVED', payload: { transcript: '35' } },
+      { type: 'FOLLOW_UP_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'FOLLOW_UP_ANSWER_RECEIVED',
+        payload: { transcript: 'mala mahit nahi' },
+      },
+    ]);
+
+    expect(state.phase).toBe('SAVING_AND_ADVANCING');
+    expect(state.retryCount).toBe(0);
+    expect(state.matchedTag).toBe('subtracted smaller from bigger');
+  });
+
+  it('exhausting 2 retries on initial answer saves "Unclear, needs teacher" and advances', () => {
+    let state = createInitialFlowState();
+
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      // Attempt 1 (empty) -> retryCount = 1
+      { type: 'INITIAL_ANSWER_RECEIVED', payload: { transcript: '' } },
+    ]);
+    expect(state.phase).toBe('SPEAK_RETRY');
+    expect(state.retryCount).toBe(1);
+
+    state = applyActions(state, [
+      { type: 'RETRY_SPOKEN' },
+      { type: 'START_LISTENING' },
+      // Attempt 2 (no number) -> retryCount = 2
+      {
+        type: 'INITIAL_ANSWER_RECEIVED',
+        payload: { transcript: 'umm pata nahi' },
+      },
+    ]);
+    expect(state.phase).toBe('SPEAK_RETRY');
+    expect(state.retryCount).toBe(2);
+
+    state = applyActions(state, [
+      { type: 'RETRY_SPOKEN' },
+      { type: 'START_LISTENING' },
+      // Attempt 3 (low confidence) -> retryCount already 2 -> Unclear, needs teacher
+      {
+        type: 'INITIAL_ANSWER_RECEIVED',
+        payload: { transcript: '25', isLowConfidence: true },
+      },
+    ]);
+    expect(state.phase).toBe('SAVING_AND_ADVANCING');
+    expect(state.matchedTag).toBe('Unclear, needs teacher');
+    expect(state.observations).toContain('2 retries needed');
+
+    state = flowReducer(state, { type: 'SAVED_AND_ADVANCE' });
+    expect(state.phase).toBe('SPEAK_QUESTION');
+    expect(state.questionIndex).toBe(1);
+    expect(state.retryCount).toBe(0);
+  });
+
+  it('retries back to READY_FOLLOW_UP when follow-up receives empty/low-confidence input', () => {
+    let state = createInitialFlowState();
+
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      { type: 'INITIAL_ANSWER_RECEIVED', payload: { transcript: '43' } },
+      { type: 'FOLLOW_UP_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'FOLLOW_UP_ANSWER_RECEIVED',
+        payload: { transcript: '', isLowConfidence: true },
+      },
+    ]);
+
+    expect(state.phase).toBe('SPEAK_RETRY');
+    expect(state.retryCount).toBe(1);
+    expect(state.retryTarget).toBe('follow_up');
+
+    state = flowReducer(state, { type: 'RETRY_SPOKEN' });
+    expect(state.phase).toBe('READY_FOLLOW_UP');
+
+    // Second retry also exhausted -> proceeds to matchMisconception
+    state = applyActions(state, [
+      { type: 'START_LISTENING' },
+      { type: 'FOLLOW_UP_ANSWER_RECEIVED', payload: { transcript: '' } },
+      { type: 'RETRY_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'FOLLOW_UP_ANSWER_RECEIVED',
+        payload: { transcript: '', isLowConfidence: true },
+      },
+    ]);
+
+    expect(state.phase).toBe('SAVING_AND_ADVANCING');
+    expect(state.retryCount).toBe(2);
+    expect(state.observations).toContain('2 retries needed');
+  });
+
+  it('advances Q1 -> Q2 -> Q3 and ends in FINISHED_WAIT_PIN after Q3', () => {
+    let state = createInitialFlowState();
+
+    // Q1
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      { type: 'INITIAL_ANSWER_RECEIVED', payload: { transcript: '25' } },
+      { type: 'SAVED_AND_ADVANCE' },
+    ]);
+    expect(state.questionIndex).toBe(1);
+    expect(state.phase).toBe('SPEAK_QUESTION');
+
+    // Q2
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      { type: 'INITIAL_ANSWER_RECEIVED', payload: { transcript: '53' } },
+      { type: 'SAVED_AND_ADVANCE' },
+    ]);
+    expect(state.questionIndex).toBe(2);
+    expect(state.phase).toBe('SPEAK_QUESTION');
+
+    // Q3
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      { type: 'INITIAL_ANSWER_RECEIVED', payload: { transcript: 'teen' } },
+    ]);
+    expect(state.phase).toBe('SPEAK_FOLLOW_UP');
+
+    state = applyActions(state, [
+      { type: 'FOLLOW_UP_SPOKEN' },
+      { type: 'START_LISTENING' },
+      {
+        type: 'FOLLOW_UP_ANSWER_RECEIVED',
+        payload: { transcript: 'shevatcha akda teen aahe' },
+      },
+    ]);
+    expect(state.phase).toBe('SAVING_AND_ADVANCING');
+    expect(state.matchedTag).toBe('read ones digit');
+
+    state = flowReducer(state, { type: 'SAVED_AND_ADVANCE' });
+    expect(state.phase).toBe('FINISHED_WAIT_PIN');
+    expect(state.questionIndex).toBe(2);
+  });
+
+  it('handles TOO_NOISY and SHOW_TYPED_FALLBACK without breaking question flow', () => {
+    let state = createInitialFlowState();
+    state = applyActions(state, [
+      { type: 'QUESTION_SPOKEN' },
+      { type: 'START_LISTENING' },
+      { type: 'TOO_NOISY' },
+    ]);
+
+    expect(state.phase).toBe('READY_INITIAL');
+    expect(state.tooNoisyBanner).toBe(true);
+    expect(state.audioQuality).toBe('noisy');
+    expect(state.observations).toContain('Noisy room — verify audio');
+
+    state = applyActions(state, [
+      { type: 'START_LISTENING' },
+      { type: 'SHOW_TYPED_FALLBACK' },
+    ]);
+    expect(state.phase).toBe('READY_INITIAL');
+    expect(state.showTypedFallback).toBe(true);
+    expect(state.tooNoisyBanner).toBe(false);
+
+    state = flowReducer(state, {
+      type: 'INITIAL_ANSWER_RECEIVED',
+      payload: { transcript: '25', audioQuality: 'unavailable' },
+    });
+    expect(state.phase).toBe('SAVING_AND_ADVANCING');
+    expect(state.matchedTag).toBe('Expected');
+    expect(state.audioQuality).toBe('noisy');
+  });
+});
